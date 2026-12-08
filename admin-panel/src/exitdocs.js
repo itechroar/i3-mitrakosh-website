@@ -177,4 +177,18 @@ const CLEARANCE = [
 const ASSET_MAP = { 'laptop': ['Laptop'], 'peripherals': ['Monitor', 'Headset'], 'mobile-sim': ['Mobile phone', 'SIM card'], 'id-access-card': ['ID card', 'Access card'], 'vpn-mfa': ['VPN token or MFA device'] };
 const CLEARANCE_STATUS = ['pending', 'cleared', 'na'];
 
-module.exports = { ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };
+const DURING = ['payslips', 'form-16', 'form-12bb', 'bonus-letters', 'health-insurance', 'pf-documents'];
+const EMPFILE_GROUPS = { joining: 'Joining', during: 'During employment', exit: 'Exit' };
+const EMPFILE = [
+  { key: 'offer-letter', group: 'joining', title: 'Offer letter', detail: 'Signed offer with designation, CTC and joining date.' },
+  { key: 'appointment-letter', group: 'joining', title: 'Appointment letter', detail: 'Terms of employment, probation and notice period.' },
+  { key: 'joining-kit', group: 'joining', title: 'Joining form and KYC copies', detail: 'Joining form, PAN, Aadhaar, education and past-employer papers.' },
+  { key: 'confidentiality-agreement', group: 'joining', title: 'Confidentiality agreement', detail: 'Signed NDA and IP assignment.' },
+  { key: 'increment-letters', group: 'during', title: 'Increment letters', detail: 'Every revision of pay.' },
+  { key: 'promotion-letter', group: 'during', title: 'Promotion or role-change letter', detail: 'Change of designation or grade.' },
+  { key: 'appraisal-letters', group: 'during', title: 'Appraisal records', detail: 'Yearly performance review outcome.' },
+  { key: 'id-card-copy', group: 'during', title: 'ID card and access record', detail: 'Card number and access issued.' },
+  ...DOCS.map((d) => ({ key: d.key, group: DURING.includes(d.key) ? 'during' : 'exit', title: d.title, detail: d.purpose })),
+];
+const EMPFILE_STATUS = ['pending', 'ready', 'taken', 'na'];
+module.exports = { EMPFILE, EMPFILE_GROUPS, EMPFILE_STATUS, ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };

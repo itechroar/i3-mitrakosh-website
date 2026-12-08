@@ -219,7 +219,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('GET', '/api/admin/exit', null, 'e'); ok('editors cannot open exit documents', r.status === 403);
 
   console.log('Exit registration and clearance');
-  await pool.query('DELETE FROM exit_case'); await pool.query('DELETE FROM exit_docs'); await pool.query('DELETE FROM exit_clearance');
+  await pool.query('DELETE FROM exit_case'); await pool.query('DELETE FROM exit_docs'); await pool.query('DELETE FROM exit_clearance'); await pool.query('DELETE FROM emp_file');
   const reg = { employee_name: 'Asha Rao', employee_id: 'I3-1042', date_of_birth: '1993-04-12', personal_email: 'asha@example.com', personal_mobile: '9876543210', current_address: 'Bengaluru', company: 'I3 Mitrakosh Infotech Private Limited', designation: 'Senior Engineer', department: 'Engineering', employment_type: 'Permanent', work_location: 'Bengaluru', reporting_manager: 'Vikram Nair', manager_email: 'v@example.com', joining_date: '2023-06-01', resignation_date: '2026-11-20', notice_period_days: 45, notice_option: 'Serve full notice', last_working_day: '2027-01-04', reason: 'Better opportunity', pan: 'abcde1234f', uan: '100123456789', bank_name: 'HDFC Bank', account_last4: '7734', ifsc: 'HDFC0001234', kt_status: 'In progress', gender: 'Female', emergency_contact_name: 'Ravi Rao', emergency_contact_phone: '9123456780', work_email: 'asha.rao@i3.example', exit_type: 'Resignation', docs_delivery: 'Email', account_holder: 'Asha Rao', tax_regime: 'New regime', leave_balance_days: 12, health_insurance_option: 'Port the group policy', assets_held: ['Laptop', 'ID card', 'Nonsense'], decl_accuracy: true, decl_assets: true, decl_confidential: true, signed_name: 'Asha Rao', signed_date: '2026-12-08' };
   r = await call('PUT', '/api/admin/exit/registration', { values: { employee_name: 'Asha Rao' }, submit: true }, 'a'); ok('incomplete registration refused with field errors', r.status === 422 && r.json.errors.pan && r.json.errors.decl_accuracy);
   r = await call('PUT', '/api/admin/exit/registration', { values: { ...reg, pan: 'BAD', uan: '12', personal_mobile: '123', ifsc: 'x', signed_name: 'Someone Else' }, submit: true }, 'a');
@@ -228,7 +228,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('PUT', '/api/admin/exit/registration', { values: reg, submit: true }, 'a');
   ok('valid registration submitted with number', r.status === 200 && r.json.registration.status === 'submitted' && /^EXIT-\d{4}-\d{4}$/.test(r.json.registration.number), JSON.stringify(r.json.error));
   const num = r.json.registration.number;
-  ok('four identifiers issued with the right formats', /^EXIT-\d{4}-\d{4}$/.test(r.json.registration.numbers.registration) && /^APP-\d{8}-\d{5}$/.test(r.json.registration.numbers.application) && /^I3-EX-\d{6}$/.test(r.json.registration.numbers.id) && /^\d{8}$/.test(r.json.registration.numbers.login), JSON.stringify(r.json.registration.numbers));
+  ok('two identifiers issued with the right formats', /^EXIT-\d{4}-\d{4}$/.test(r.json.registration.numbers.registration) && /^I3-EX-\d{6}$/.test(r.json.registration.numbers.id) && Object.keys(r.json.registration.numbers).length === 2, JSON.stringify(r.json.registration.numbers));
   const ids1 = JSON.stringify(r.json.registration.numbers);
   ok('unknown asset option dropped', r.json.registration.values.assets_held.join() === 'Laptop,ID card');
   ok('clearance knows which assets are held', r.json.clearance.find((x) => x.key === 'laptop').held === true && r.json.clearance.find((x) => x.key === 'peripherals').held === false && r.json.clearance.find((x) => x.key === 'kt-signoff').held === null);
@@ -243,6 +243,28 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('GET', '/api/admin/exit', null, 'a'); const nd = r.json.docs.find((d) => d.key === 'no-dues'); ok('no dues shows clearance progress', r.json.clearance.length === 13 && nd.facts.some((f) => f.value.startsWith('1 of 13')));
   r = await call('PUT', '/api/admin/exit/clearance/laptop', { status: 'bogus' }, 'a'); ok('bad clearance status refused', r.status === 400);
   r = await call('PUT', '/api/admin/exit/registration', { values: reg, submit: true }, 'e'); ok('editors cannot change the registration', r.status === 403);
+
+  console.log('Employee file');
+  r = await call('GET', '/api/admin/exit', null, 'a'); ok('file lists joining, employment and exit documents', r.json.file.items.length >= 21 && r.json.file.items.some((i) => i.key === 'offer-letter' && i.status === 'pending') && r.json.file.items.some((i) => i.key === 'payslips'));
+  r = await call('PUT', '/api/admin/exit/file/offer-letter', { status: 'ready', reference: 'OL-2019-114' }, 'a'); ok('mark ready stamps the date', r.status === 200 && /^\d{4}-\d{2}-\d{2}$/.test(r.json.ready_on) && r.json.taken_on === '');
+  r = await call('PUT', '/api/admin/exit/file/offer-letter', { status: 'taken', reference: 'OL-2019-114' }, 'a'); ok('mark taken stamps the date', r.json.taken_on !== '' && r.json.ready_on !== '');
+  r = await call('PUT', '/api/admin/exit/file/offer-letter', { status: 'pending' }, 'a'); ok('back to pending clears dates', r.json.taken_on === '' && r.json.ready_on === '');
+  r = await call('PUT', '/api/admin/exit/file/offer-letter', { status: 'bogus' }, 'a'); ok('bad file status refused', r.status === 400);
+  r = await call('PUT', '/api/admin/exit/file/nope', { status: 'ready' }, 'a'); ok('unknown file item 404', r.status === 404);
+  const fd = new FormData(); fd.append('file', new Blob([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n')], { type: 'application/pdf' }), 'offer.pdf');
+  r = await call('POST', '/api/admin/exit/file/offer-letter/attachment', fd, 'a', { raw: true }); const ol = r.json && r.json.file && r.json.file.items.find((i) => i.key === 'offer-letter');
+  ok('PDF attached and item becomes ready', r.status === 200 && ol.status === 'ready' && ol.attachment.name === 'offer.pdf', r.text.slice(0, 120));
+  r = await call('GET', '/api/admin/exit/file/offer-letter/attachment', null, 'a'); ok('attachment downloads with right type', r.status === 200 && (r.headers.get('content-type') || '').startsWith('application/pdf') && r.text.startsWith('%PDF'));
+  r = await call('GET', '/api/admin/exit/file/offer-letter/attachment', null, 'e'); ok('editor cannot download attachment', r.status === 403);
+  r = await call('GET', '/uploads/../private/employee-file/x', null); ok('attachments are not publicly served', r.status === 404);
+  const fd2 = new FormData(); fd2.append('file', new Blob([Buffer.from('MZ not a pdf')], { type: 'application/pdf' }), 'fake.pdf');
+  r = await call('POST', '/api/admin/exit/file/appointment-letter/attachment', fd2, 'a', { raw: true }); ok('fake PDF refused', r.status === 400);
+  const fd3 = new FormData(); fd3.append('file', new Blob(['x'], { type: 'text/html' }), 'x.html');
+  r = await call('POST', '/api/admin/exit/file/appointment-letter/attachment', fd3, 'a', { raw: true }); ok('HTML upload refused', r.status === 400);
+  r = await call('POST', '/api/admin/exit/file/offer-letter/send', { to: 'not-an-email' }, 'a'); ok('send needs a valid address', r.status === 400);
+  r = await call('POST', '/api/admin/exit/file/offer-letter/send', { to: 'asha@example.com' }, 'a'); ok('send reports a clear error when mail cannot go out', (r.status === 503 && /not set up/i.test(r.json.error)) || (r.status === 502 && /could not be sent/i.test(r.json.error)), r.status + ' ' + r.text.slice(0, 80));
+  r = await call('PUT', '/api/admin/exit/file/offer-letter', { status: 'taken' }, 'e'); ok('editors cannot change the employee file', r.status === 403);
+  r = await call('DELETE', '/api/admin/exit/file/offer-letter/attachment', null, 'a'); ok('attachment removed', r.status === 200 && !r.json.file.items.find((i) => i.key === 'offer-letter').attachment);
 
   console.log('Admin files and logout');
   r = await call('GET', '/admin/'); ok('admin page served (strict CSP)', r.status === 200 && (r.headers.get('content-security-policy') || '').includes("script-src 'self';") && !(r.headers.get('content-security-policy') || '').includes("script-src 'self' 'unsafe-inline'"));

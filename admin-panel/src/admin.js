@@ -394,7 +394,7 @@ async function exitState() {
   const c = (await q('SELECT * FROM exit_case WHERE id = 1')).rows[0] || {};
   const reg = c.reg || {};
   const kase = { employee_name: c.employee_name || '', employee_id: c.employee_id || '', designation: c.designation || '', company: c.company || '', joining_date: c.joining_date || '', resignation_date: c.resignation_date || '', last_working_day: c.last_working_day || '', notes: c.notes || '' };
-  const registration = { status: c.reg_status || 'none', number: c.reg_no || '', submitted_at: c.submitted_at || null, values: reg, numbers: { registration: c.reg_no || '', application: c.app_no || '', id: c.id_no || '', login: c.login_no || '' } };
+  const registration = { status: c.reg_status || 'none', number: c.reg_no || '', submitted_at: c.submitted_at || null, values: reg, numbers: { registration: c.reg_no || '', id: c.id_no || '' } };
   const clr = {}; (await q('SELECT * FROM exit_clearance')).rows.forEach((r) => { clr[r.item_key] = r; });
   const held = Array.isArray(reg.assets_held) ? reg.assets_held : [];
   const clearance = EX.CLEARANCE.map((d) => { const x = clr[d.key] || {}; const am = EX.ASSET_MAP[d.key]; return { ...d, held: am ? am.some((a) => held.includes(a)) : null, status: x.status || 'pending', cleared_on: x.cleared_on || '', remarks: x.remarks || '', updated_by: x.updated_by || '', updated_at: x.updated_at || null }; });
@@ -426,7 +426,9 @@ async function exitState() {
       status: s.status || 'not_started', received_on: s.received_on || '', reference: s.reference || '', notes: s.notes || '',
       due: EX.dueDate(d, kase.last_working_day), facts: facts(d.key), not_eligible: d.key === 'gratuity' && !!ten && !ten.eligible, updated_at: s.updated_at || null, updated_by: s.updated_by || '' };
   });
-  return { case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance };
+  const ef = {}; (await q('SELECT * FROM emp_file')).rows.forEach((r) => { ef[r.item_key] = r; });
+  const file = { groups: EX.EMPFILE_GROUPS, items: EX.EMPFILE.map((d) => { const x = ef[d.key] || {}; return { key: d.key, group: d.group, title: d.title, detail: d.detail, status: x.status || 'pending', ready_on: x.ready_on || '', taken_on: x.taken_on || '', reference: x.reference || '', notes: x.notes || '', attachment: x.stored_name ? { name: x.file_name, mime: x.mime, size: x.size } : null, sent_to: x.sent_to || '', sent_at: x.sent_at || null, updated_by: x.updated_by || '' }; }) };
+  return { case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
 router.get('/exit', adminOnly, wrap(async (req, res) => res.json(await exitState())));
 
@@ -444,7 +446,7 @@ router.put('/exit/case', adminOnly, wrap(async (req, res) => {
 router.put('/exit/registration', adminOnly, wrap(async (req, res) => {
   const v = EX.sanitise((req.body || {}).values, clean);
   const submit = !!(req.body || {}).submit;
-  const prev = (await q('SELECT reg_status, reg_no, app_no, id_no, login_no, submitted_at FROM exit_case WHERE id = 1')).rows[0] || {};
+  const prev = (await q('SELECT reg_status, reg_no, id_no, submitted_at FROM exit_case WHERE id = 1')).rows[0] || {};
   let errors = {};
   if (submit) { errors = EX.validate(v); if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors }); }
   let status = prev.reg_status === 'submitted' ? 'submitted' : (submit ? 'submitted' : 'draft');
@@ -452,14 +454,12 @@ router.put('/exit/registration', adminOnly, wrap(async (req, res) => {
   if (submit && !no) { const n = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n; no = 'EXIT-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0'); }
   if (submit && !at) at = new Date();
   // Identifiers are issued once, on the first successful submission, and never change.
-  let app = prev.app_no || '', idn = prev.id_no || '', login = prev.login_no || '';
-  if (submit && !app) { const n = (await q("SELECT nextval('exit_app_seq') AS n")).rows[0].n; const d = new Date(); app = 'APP-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(n).padStart(5, '0'); }
+  let idn = prev.id_no || '';
   if (submit && !idn) { const n = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n; idn = 'I3-EX-' + String(n).padStart(6, '0'); }
-  if (submit && !login) login = String(crypto.randomInt(10000000, 100000000));
-  await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, reg, reg_status, reg_no, submitted_at, app_no, id_no, login_no, updated_at)
-    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,now())
-    ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb, reg_status=$9, reg_no=$10, submitted_at=$11, app_no=$12, id_no=$13, login_no=$14, updated_at=now()`,
-  [v.employee_name, v.employee_id, v.designation, v.company, dateOrNull(v.joining_date), dateOrNull(v.resignation_date), dateOrNull(v.last_working_day), JSON.stringify(v), status, no, at, app, idn, login]);
+  await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, reg, reg_status, reg_no, submitted_at, id_no, updated_at)
+    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,now())
+    ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb, reg_status=$9, reg_no=$10, submitted_at=$11, id_no=$12, updated_at=now()`,
+  [v.employee_name, v.employee_id, v.designation, v.company, dateOrNull(v.joining_date), dateOrNull(v.resignation_date), dateOrNull(v.last_working_day), JSON.stringify(v), status, no, at, idn]);
   await audit(req, submit ? 'exit registration submitted' : 'exit registration draft saved', no);
   res.json(await exitState());
 }));
@@ -487,6 +487,80 @@ router.put('/exit/clearance/:key', adminOnly, wrap(async (req, res) => {
   [def.key, b.status, b.status === 'pending' ? null : dateOrNull(b.cleared_on), clean(b.remarks, 500), req.session.user.email]);
   await audit(req, 'clearance updated', def.title + ' → ' + b.status);
   res.json({ ok: true });
+}));
+
+// ---- employee file: what the employee has taken and what is left
+const EMP_DIR = path.join(__dirname, '..', 'private', 'employee-file');
+fs.mkdirSync(EMP_DIR, { recursive: true });
+const EMP_TYPES = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/jpeg': '.jpg', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx' };
+const empUpload = multer({
+  storage: multer.diskStorage({ destination: EMP_DIR, filename: (req, f, cb) => cb(null, crypto.randomBytes(16).toString('hex') + (EMP_TYPES[f.mimetype] || '.bin')) }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, f, cb) => (EMP_TYPES[f.mimetype] ? cb(null, true) : cb(new Error('Attach a PDF, PNG, JPG or Word (.docx) file.'))),
+});
+const empItem = (key) => EX.EMPFILE.find((d) => d.key === key);
+router.put('/exit/file/:key', adminOnly, wrap(async (req, res) => {
+  const def = empItem(req.params.key);
+  if (!def) return bad(res, 'Unknown document.', 404);
+  const b = req.body || {};
+  if (!EX.EMPFILE_STATUS.includes(b.status)) return bad(res, 'Choose a valid status.');
+  const today = new Date().toISOString().slice(0, 10);
+  let ready = dateOrNull(b.ready_on), taken = dateOrNull(b.taken_on);
+  if (b.status === 'pending' || b.status === 'na') { ready = null; taken = null; }
+  if (b.status === 'ready') { taken = null; ready = ready || today; }
+  if (b.status === 'taken') { taken = taken || today; ready = ready || taken; }
+  await q(`INSERT INTO emp_file (item_key, status, ready_on, taken_on, reference, notes, updated_at, updated_by) VALUES ($1,$2,$3,$4,$5,$6,now(),$7)
+    ON CONFLICT (item_key) DO UPDATE SET status=$2, ready_on=$3, taken_on=$4, reference=$5, notes=$6, updated_at=now(), updated_by=$7`,
+  [def.key, b.status, ready, taken, clean(b.reference, 120), clean(b.notes, 1000), req.session.user.email]);
+  await audit(req, 'employee file updated', def.title + ' → ' + b.status);
+  res.json({ ok: true, ready_on: ready || '', taken_on: taken || '' });
+}));
+router.post('/exit/file/:key/attachment', adminOnly, (req, res, next) => { if (!empItem(req.params.key)) return bad(res, 'Unknown document.', 404); next(); },
+  (req, res, next) => empUpload.single('file')(req, res, (e) => (e ? bad(res, e.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 5 MB.' : e.message) : next())),
+  wrap(async (req, res) => {
+    if (!req.file) return bad(res, 'Choose a file to attach.');
+    const b = Buffer.alloc(8); const fd = fs.openSync(req.file.path, 'r'); fs.readSync(fd, b, 0, 8, 0); fs.closeSync(fd);
+    const ok = (b.toString('ascii', 0, 4) === '%PDF') || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x50 && b[1] === 0x4b);
+    if (!ok) { fs.unlinkSync(req.file.path); return bad(res, 'That file does not look like a real PDF, image or Word document.'); }
+    const def = empItem(req.params.key), old = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1', [def.key])).rows[0];
+    const name = clean(req.file.originalname, 120).replace(/[^\w .()-]/g, '_') || 'document';
+    await q(`INSERT INTO emp_file (item_key, status, ready_on, file_name, stored_name, mime, size, updated_at, updated_by) VALUES ($1,'ready',CURRENT_DATE,$2,$3,$4,$5,now(),$6)
+      ON CONFLICT (item_key) DO UPDATE SET file_name=$2, stored_name=$3, mime=$4, size=$5, status=CASE WHEN emp_file.status IN ('pending','na') THEN 'ready' ELSE emp_file.status END, ready_on=COALESCE(emp_file.ready_on, CURRENT_DATE), updated_at=now(), updated_by=$6`,
+    [def.key, name, req.file.filename, req.file.mimetype, req.file.size, req.session.user.email]);
+    if (old && old.stored_name) fs.unlink(path.join(EMP_DIR, path.basename(old.stored_name)), () => {});
+    await audit(req, 'employee file attached', def.title);
+    res.json(await exitState());
+  }));
+router.get('/exit/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+  const r = (await q('SELECT file_name, stored_name, mime FROM emp_file WHERE item_key = $1', [req.params.key])).rows[0];
+  if (!r || !r.stored_name) return bad(res, 'Nothing is attached.', 404);
+  res.set({ 'Content-Type': r.mime, 'Content-Disposition': 'inline; filename="' + r.file_name.replace(/"/g, '') + '"', 'X-Content-Type-Options': 'nosniff' });
+  res.sendFile(path.join(EMP_DIR, path.basename(r.stored_name)));
+}));
+router.delete('/exit/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+  const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
+  const r = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1', [def.key])).rows[0];
+  if (r && r.stored_name) fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {});
+  await q("UPDATE emp_file SET file_name='', stored_name='', mime='', size=0, updated_at=now() WHERE item_key = $1", [def.key]);
+  await audit(req, 'employee file attachment removed', def.title);
+  res.json(await exitState());
+}));
+const MAIL = require('./mail');
+router.post('/exit/file/:key/send', adminOnly, wrap(async (req, res) => {
+  const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
+  const to = clean((req.body || {}).to, 200).trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad(res, 'Enter a valid email address.');
+  if (!MAIL.configured()) return bad(res, 'Email sending is not set up. Add the SMTP lines to the .env file and restart, or use the draft in your own mail app.', 503);
+  const r = (await q('SELECT * FROM emp_file WHERE item_key = $1', [def.key])).rows[0] || {};
+  const kase = (await q('SELECT employee_name FROM exit_case WHERE id = 1')).rows[0] || {};
+  const note = clean((req.body || {}).message, 1500);
+  const text = 'Dear ' + (kase.employee_name || 'employee') + ',\n\n' + (note || ('Please find your ' + def.title.toLowerCase() + (r.stored_name ? ' attached.' : ' details below.'))) + '\n\nRegards,\nHuman Resources\n' + (process.env.COMPANY_NAME || 'I3 Mitrakosh Infotech Private Limited');
+  try {
+    await MAIL.sendFile(to, def.title, text, r.stored_name ? { filename: r.file_name, path: path.join(EMP_DIR, path.basename(r.stored_name)), contentType: r.mime } : null);
+  } catch (e) { console.error(e); return bad(res, 'The email could not be sent. Check the SMTP settings.', 502); }
+  await q(`INSERT INTO emp_file (item_key, sent_to, sent_at) VALUES ($1,$2,now()) ON CONFLICT (item_key) DO UPDATE SET sent_to=$2, sent_at=now()`, [def.key, to]);
+  await audit(req, 'employee file emailed', def.title + ' → ' + to);
+  res.json(await exitState());
 }));
 
 router.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Something went wrong on the server.' }); });

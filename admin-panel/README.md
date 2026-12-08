@@ -86,4 +86,8 @@ Run `npm run doctor`. It lists anything that still needs fixing: secrets, HTTPS 
 The registration form stores PAN and UAN in full, and only the last 4 digits of the Aadhaar number and the salary account. It is visible to administrators only. Keep database backups private and turn on disk encryption on your host.
 
 ### Numbers issued on submission
-The first time the registration is submitted it is given four identifiers that never change afterwards: a registration number (`EXIT-2026-0001`), an application number (`APP-20261208-00001`), an ID number (`I3-EX-001001`) and an 8-digit login number. They show on the Overview tab, the registration tab and the printed form. The login number is an identifier only: there is no employee sign-in screen yet.
+The first time the registration is submitted it is given two identifiers that never change afterwards: a registration number (`EXIT-2026-0001`, also used as the application number) and an ID number (`I3-EX-001001`, also used as the login number). They show on the Overview tab, the registration tab, the receipt and the printed form. There is no employee sign-in screen yet.
+
+### Employee file
+
+The **Employee file** tab lists every document in an employee's file (offer letter, appointment letter, payslips, increment letters, exit documents and more) with a status of Pending, Ready, Taken or N/A, plus dates and a reference. Attach a PDF, PNG, JPG or Word file (5 MB) to any item; files are kept in `private/employee-file/`, which is not served publicly and is excluded from git. Items that are ready can be emailed (needs the SMTP lines in `.env`; otherwise use *Open in my mail app*) or printed. *Print statement* gives a one-page list of what is taken and what is left.

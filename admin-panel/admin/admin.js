@@ -462,7 +462,7 @@
 
   // ---------- exit and clearance
   var XST = { not_started: 'Not started', requested: 'Requested', received: 'Received', verified: 'Verified', na: 'Not applicable' };
-  var XTABS = [['overview', 'Overview'], ['registration', 'Registration form'], ['documents', 'Documents'], ['clearance', 'Clearance']];
+  var XTABS = [['overview', 'Overview'], ['registration', 'Registration form'], ['documents', 'Documents'], ['clearance', 'Clearance'], ['file', 'Employee file']];
   function today() { return new Date().toISOString().slice(0, 10); }
   function dayDiff(iso) { return Math.round((new Date(iso + 'T00:00:00Z') - new Date(today() + 'T00:00:00Z')) / 86400000); }
   function dshort(iso) { return iso ? new Date(iso + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; }
@@ -521,7 +521,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     function paint() {
       clear(root); root.appendChild(header()); root.appendChild(stepper()); root.appendChild(tabsBar()); clear(body);
-      body.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : overview());
+      body.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : tab === 'file' ? fileTab() : overview());
       root.appendChild(body);
     }
     function header() {
@@ -545,14 +545,14 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     function tabsBar() {
       var s = stats();
-      var meta = { registration: data.registration.status === 'submitted' ? 'Submitted' : data.registration.status === 'draft' ? 'Draft' : 'To do', documents: s.docsDone + '/' + data.docs.length, clearance: s.clrDone + '/' + data.clearance.length };
+      var meta = { registration: data.registration.status === 'submitted' ? 'Submitted' : data.registration.status === 'draft' ? 'Draft' : 'To do', documents: s.docsDone + '/' + data.docs.length, clearance: s.clrDone + '/' + data.clearance.length, file: data.file.items.filter(function (x) { return x.status === 'taken'; }).length + '/' + data.file.items.filter(function (x) { return x.status !== 'na'; }).length };
       return h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Exit sections' }, XTABS.map(function (t) {
         return h('a', { href: '#/exit/' + t[0], 'class': t[0] === tab ? 'on' : '', 'aria-current': t[0] === tab ? 'page' : null }, t[1], meta[t[0]] ? h('span', { 'class': 'pill' }, meta[t[0]]) : null);
       }));
     }
 
     function idTiles(compact) {
-      var n = data.registration.numbers || {}, items = [['Registration number', n.registration], ['Application number', n.application], ['ID number', n.id], ['Login number', n.login]];
+      var n = data.registration.numbers || {}, items = [['Registration number', n.registration], ['ID number', n.id]];
       if (!n.registration) return null;
       return h('div', { 'class': 'idtiles' + (compact ? ' compact' : '') }, items.map(function (x) {
         var b = h('button', { type: 'button', 'class': 'copy sec sm', 'aria-label': 'Copy ' + x[0], onclick: function () { var t = x[1]; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(x[0] + ' copied'); }, function () { toast(x[1]); }); } }, 'Copy');
@@ -576,7 +576,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function receiptContent(n) {
       var d = data, c = d.case;
       return h('div', { 'class': 'tk-grid' }, [['Employee', c.employee_name], ['Employee code', c.employee_id], ['Designation', c.designation], ['Last working day', c.last_working_day ? dshort(c.last_working_day) : '—'],
-        ['Registration number', n.registration], ['Application number', n.application], ['ID number', n.id], ['Login number', n.login]].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); }));
+        ['Registration number', n.registration], ['ID number', n.id]].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); }));
     }
     function receipt() {
       var d = data, n = d.registration.numbers, at = d.registration.submitted_at ? dshort(String(d.registration.submitted_at).slice(0, 10)) : '';
@@ -753,7 +753,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       sheet.appendChild(h('div', { 'class': 'sh-head' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, c.company || 'I3 Mitrakosh Infotech Private Limited'), h('span', null, 'Human Resources')), h('div', { 'class': 'sh-no' }, h('b', null, d.registration.number || 'Draft'), h('span', null, d.registration.submitted_at ? 'Submitted ' + dshort(String(d.registration.submitted_at).slice(0, 10)) : 'Not submitted'))));
       var nn = d.registration.numbers || {};
       if (nn.registration) sheet.appendChild(h('div', { 'class': 'sh-bc right' }, barcodeSvg(nn.registration, 44)));
-      if (nn.registration) sheet.appendChild(h('table', { 'class': 'sh-ids' }, h('tr', null, [['Registration no.', nn.registration], ['Application no.', nn.application], ['ID no.', nn.id], ['Login no.', nn.login]].map(function (x) { return h('td', null, h('small', null, x[0]), h('b', null, x[1])); }))));
+      if (nn.registration) sheet.appendChild(h('table', { 'class': 'sh-ids' }, h('tr', null, [['Registration no.', nn.registration], ['ID no.', nn.id]].map(function (x) { return h('td', null, h('small', null, x[0]), h('b', null, x[1])); }))));
       sheet.appendChild(h('h2', { 'class': 'sh-title' }, 'Employee Exit Registration Form'));
       d.form.filter(function (s) { return s.id !== 'declaration'; }).forEach(function (s) { sheet.appendChild(tbl(s)); });
       var decl = d.form.filter(function (s) { return s.id === 'declaration'; })[0];
@@ -865,6 +865,80 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       row.appendChild(h('div', { 'class': 'segs', role: 'group', 'aria-label': 'Status of ' + it.title }, segs.map(function (x) { return x[1]; })));
       row.appendChild(when); row.appendChild(rem);
       return row;
+    }
+
+
+    // ----- employee file
+    var FST = [['pending', 'Pending'], ['ready', 'Ready'], ['taken', 'Taken'], ['na', 'N/A']];
+    function fileUrl(k) { return '/api/admin/exit/file/' + k + '/attachment'; }
+    function fileCounts() {
+      var c = { pending: 0, ready: 0, taken: 0, na: 0 }; data.file.items.forEach(function (x) { c[x.status]++; }); return c;
+    }
+    function printFileStatement() {
+      var n = data.registration.numbers || {}, sh = sheetBase('Employee File Statement', n.id || 'Employee file', false), items = data.file.items, groups = data.file.groups;
+      sh.appendChild(h('p', { 'class': 'lp' }, data.case.employee_name + ' (' + (data.case.employee_id || '') + ') · ' + (data.case.designation || '')));
+      Object.keys(groups).forEach(function (g) {
+        sh.appendChild(h('table', { 'class': 'lt' }, h('tr', null, [groups[g], 'Status', 'Ready on', 'Taken on', 'Reference'].map(function (x) { return h('th', null, x); })),
+          items.filter(function (i) { return i.group === g; }).map(function (i) { return h('tr', null, h('td', null, i.title), h('td', null, i.status === 'taken' ? 'Taken' : i.status === 'ready' ? 'Ready, not collected' : i.status === 'na' ? 'Not applicable' : 'Pending'), h('td', null, i.ready_on ? dshort(i.ready_on) : ''), h('td', null, i.taken_on ? dshort(i.taken_on) : ''), h('td', null, i.reference)); })));
+      });
+      var c = fileCounts(); sh.appendChild(h('p', { 'class': 'lp small' }, c.taken + ' taken, ' + c.ready + ' ready to collect, ' + c.pending + ' still pending. Printed on ' + dshort(today()) + '.'));
+      sh.appendChild(sign('HR representative', '')); printSheet(sh);
+    }
+    function printSlip(it) {
+      var n = data.registration.numbers || {}, sh = sheetBase('Document Handover Slip', 'Ref: ' + (n.id || '—') + '/' + it.key.toUpperCase().slice(0, 8), false);
+      sh.appendChild(h('table', { 'class': 'lt kv2' }, [['Employee', data.case.employee_name + ' (' + (data.case.employee_id || '') + ')'], ['Document', it.title], ['Status', it.status === 'taken' ? 'Handed over' : 'Ready for collection'], ['Reference', it.reference], ['Ready on', it.ready_on ? dshort(it.ready_on) : ''], ['Handed over on', it.taken_on ? dshort(it.taken_on) : '']].map(function (r) { return h('tr', null, h('th', null, r[0]), h('td', null, r[1])); })));
+      sh.appendChild(h('p', { 'class': 'lp' }, 'I confirm that I have received the document named above.'));
+      sh.appendChild(sign('Employee signature', data.case.employee_name)); sh.appendChild(sign('HR representative', '')); printSheet(sh);
+    }
+    function mailDialog(it) {
+      var to = h('input', { type: 'email', value: data.registration.values.personal_email || '', placeholder: 'name@example.com', maxlength: 200, 'aria-label': 'Send to' });
+      var msg = h('textarea', { rows: 5, maxlength: 1500, 'aria-label': 'Message' }); msg.value = 'Please find your ' + it.title.toLowerCase() + (it.attachment ? ' attached.' : ' ready for collection from HR.') + '\nKeep it safe for your records.';
+      var m;
+      function mailto() { location.href = 'mailto:' + encodeURIComponent(to.value) + '?subject=' + encodeURIComponent(it.title + ' - ' + data.case.employee_name) + '&body=' + encodeURIComponent('Dear ' + data.case.employee_name + ',\n\n' + msg.value + '\n\nRegards,\nHuman Resources'); }
+      var send = h('button', { type: 'button', onclick: function () {
+        send.disabled = true;
+        api('POST', '/exit/file/' + it.key + '/send', { to: to.value, message: msg.value }).then(function (r) { data = r; m.close(); toast('Sent to ' + to.value); paint(); }).catch(function (e) { send.disabled = false; toast(e.message, true); });
+      } }, 'Send email');
+      m = modal('Send ' + it.title, h('div', { 'class': 'mailform' }, h('label', null, 'To', to), h('label', null, 'Message', msg), it.attachment ? h('p', { 'class': 'hint' }, 'Attached: ' + it.attachment.name) : h('p', { 'class': 'hint' }, 'No file attached. The email will carry the message only.')),
+        [h('button', { type: 'button', 'class': 'sec', onclick: mailto }, 'Open in my mail app'), h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), send]);
+    }
+    function fileRow(it) {
+      var ref = h('input', { type: 'text', value: it.reference, maxlength: 120, placeholder: 'Reference or note', 'aria-label': 'Reference for ' + it.title });
+      var rdy = h('input', { type: 'date', value: it.ready_on, 'aria-label': 'Ready on' }), tk = h('input', { type: 'date', value: it.taken_on, 'aria-label': 'Taken on' }), t;
+      function save(repaint) { it.reference = ref.value; it.ready_on = rdy.value; it.taken_on = tk.value;
+        api('PUT', '/exit/file/' + it.key, { status: it.status, reference: it.reference, ready_on: it.ready_on, taken_on: it.taken_on }).then(function (r) { it.ready_on = r.ready_on; it.taken_on = r.taken_on; if (repaint) paint(); }).catch(fail); }
+      function setStatus(s) { it.status = s; if (s === 'pending' || s === 'na') { rdy.value = ''; tk.value = ''; } if (s === 'ready') { tk.value = ''; if (!rdy.value) rdy.value = today(); } if (s === 'taken') { if (!tk.value) tk.value = today(); if (!rdy.value) rdy.value = tk.value; } save(true); }
+      rdy.addEventListener('change', function () { save(); }); tk.addEventListener('change', function () { save(); }); ref.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { save(); }, 700); });
+      var segs = FST.map(function (x) { return h('button', { type: 'button', 'class': 'seg f-' + x[0], 'aria-pressed': String(it.status === x[0]), onclick: function () { setStatus(x[0]); } }, x[1]); });
+      var pick = h('input', { type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.docx', 'class': 'hidden', onchange: function () {
+        if (!pick.files[0]) return; var fd = new FormData(); fd.append('file', pick.files[0]);
+        api('POST', '/exit/file/' + it.key + '/attachment', fd).then(function (r) { data = r; toast('File attached'); paint(); }).catch(fail); } });
+      var usable = it.status === 'ready' || it.status === 'taken' || !!it.attachment;
+      var acts = h('div', { 'class': 'fa-row noprint' },
+        it.attachment ? h('span', { 'class': 'fchip' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5', 14), h('a', { href: fileUrl(it.key), target: '_blank', rel: 'noopener' }, it.attachment.name), h('button', { type: 'button', 'class': 'x', 'aria-label': 'Remove file', onclick: function () { confirmBox('Remove file', 'Remove the attached file from ' + it.title + '?', 'Remove').then(function (y) { if (y) api('DELETE', '/exit/file/' + it.key + '/attachment').then(function (r) { data = r; paint(); }).catch(fail); }); } }, '×')) : null,
+        h('button', { type: 'button', 'class': 'sec sm', onclick: function () { pick.click(); } }, it.attachment ? 'Replace file' : 'Attach file'), pick,
+        usable ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { mailDialog(it); } }, 'Send by email') : null,
+        usable ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { if (it.attachment) window.open(fileUrl(it.key), '_blank', 'noopener'); else printSlip(it); } }, it.attachment ? 'Open to print' : 'Print slip') : null,
+        it.sent_at ? h('small', { 'class': 'by' }, 'Emailed to ' + it.sent_to + ' on ' + fmt(it.sent_at)) : null);
+      return h('div', { 'class': 'fr s-' + it.status },
+        h('div', { 'class': 'fr-top' }, h('div', { 'class': 'fr-t' }, h('b', null, it.title), h('small', null, it.detail)), h('div', { 'class': 'segs', role: 'group', 'aria-label': 'Status of ' + it.title }, segs)),
+        h('div', { 'class': 'fr-f' }, h('label', null, h('span', null, 'Reference'), ref), h('label', null, h('span', null, 'Ready on'), rdy), h('label', null, h('span', null, 'Taken on'), tk)), acts);
+    }
+    function fileTab() {
+      var c = fileCounts(), total = data.file.items.length - c.na, pct = total ? Math.round(c.taken * 100 / total) : 0;
+      var left = data.file.items.filter(function (x) { return x.status === 'pending'; }), wait = data.file.items.filter(function (x) { return x.status === 'ready'; });
+      var tile = function (n, l, k) { return h('div', { 'class': 'ft ' + k }, h('b', null, String(n)), h('span', null, l)); };
+      var top = h('div', { 'class': 'card fsum' }, h('div', { 'class': 'fs-h' }, h('div', null, h('h2', null, 'Employee file'), h('p', { 'class': 'sub' }, 'Every document for ' + (data.case.employee_name || 'the employee') + ': what has been collected and what is still left.')),
+          h('div', { 'class': 'fs-b noprint' }, h('button', { type: 'button', 'class': 'sec', onclick: printFileStatement }, 'Print statement'))),
+        h('div', { 'class': 'ftiles' }, tile(c.taken, 'Taken by employee', 'taken'), tile(c.ready, 'Ready, not collected', 'ready'), tile(c.pending, 'Still pending', 'pending')),
+        h('div', { 'class': 'pbar', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: 'width:' + pct + '%' })),
+        h('p', { 'class': 'hint' }, pct + '% collected. ' + (left.length ? 'Left: ' + left.slice(0, 6).map(function (x) { return x.title; }).join(', ') + (left.length > 6 ? ' and ' + (left.length - 6) + ' more' : '') + '.' : 'Nothing is pending.') + (wait.length ? ' Waiting for the employee to collect: ' + wait.map(function (x) { return x.title; }).join(', ') + '.' : '')));
+      var out = h('div', null, top);
+      Object.keys(data.file.groups).forEach(function (g) {
+        var its = data.file.items.filter(function (i) { return i.group === g; });
+        out.appendChild(h('div', { 'class': 'card fgroup' }, h('h2', null, data.file.groups[g], h('span', { 'class': 'pill' }, its.filter(function (i) { return i.status === 'taken'; }).length + '/' + its.filter(function (i) { return i.status !== 'na'; }).length + ' taken')), its.map(fileRow)));
+      });
+      return out;
     }
 
     api('GET', '/exit').then(function (r) { data = r; paint(); }).catch(fail);

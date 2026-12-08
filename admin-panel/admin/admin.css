@@ -305,6 +305,21 @@ body:has(.login-wrap){background:#fff}
 .xacts{display:flex;gap:8px;flex-wrap:wrap}
 .xo{display:flex;align-items:center;gap:12px}.oav{width:32px;height:32px;border-radius:8px;background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:center;font:700 14px Sora,sans-serif}
 @media (max-width:860px){.ticket{grid-template-columns:1fr}.ticket::before,.ticket::after{display:none}.tk-stub{border-left:0;border-top:2px dashed #d3dae6}.tk-grid{grid-template-columns:1fr 1fr}.xb-r{text-align:left}}
+/* employee file */
+.fsum .fs-h{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.fsum h2{border:0;padding:0;margin:0}
+.ftiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.ft{border:1px solid var(--line);border-radius:12px;padding:14px 18px;border-left-width:4px}
+.ft b{display:block;font:700 28px Sora,sans-serif}.ft span{font-size:12.5px;color:var(--mute)}.ft.taken{border-left-color:#0d7a6e}.ft.ready{border-left-color:#f08a24}.ft.pending{border-left-color:#c7cedb}
+.fgroup h2{display:flex;align-items:center;gap:10px}
+.fr{border-top:1px solid var(--line);padding:16px 0}.fr:first-of-type{border-top:0}
+.fr-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;flex-wrap:wrap}.fr-t b{display:block}.fr-t small{color:var(--mute)}
+.fr-f{display:grid;grid-template-columns:minmax(0,2fr) 1fr 1fr;gap:12px;margin-top:12px}.fr-f label span{display:block;font-size:11.5px;color:var(--mute);margin-bottom:3px}
+.fa-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.fchip{display:inline-flex;align-items:center;gap:6px;background:#eef2f8;border-radius:999px;padding:4px 6px 4px 12px;font-size:12.5px}.fchip a{color:var(--navy);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fchip .x{border:0;background:none;font-size:16px;cursor:pointer;color:#666;padding:0 6px}
+.seg.f-taken[aria-pressed=true]{background:#0d7a6e;color:#fff}.seg.f-ready[aria-pressed=true]{background:#f08a24;color:#fff}
+.fr.s-taken{box-shadow:inset 3px 0 0 #0d7a6e;padding-left:14px}.fr.s-ready{box-shadow:inset 3px 0 0 #f08a24;padding-left:14px}
+.mailform label{display:block;margin-bottom:12px;font-size:13px}.mailform input,.mailform textarea{width:100%;margin-top:4px}.hidden{display:none}
+@media (max-width:860px){.ftiles{grid-template-columns:1fr}.fr-f{grid-template-columns:1fr}}
 /* printing */
 .sheet{display:none}
 @media print{

@@ -27,5 +27,10 @@ async function sendTest(to) {
   await t.verify();
   await t.sendMail({ from: from(), to, subject: 'Test email from your website admin', text: 'This is a test. If you can read it, new request alerts will reach this address.' });
 }
+async function sendFile(to, subject, text, att) {
+  const t = transport();
+  if (!t) throw new Error('Email sending is not set up.');
+  await t.sendMail({ from: from(), to, subject, text, attachments: att ? [att] : [] });
+}
 async function check() { const t = transport(); if (!t) return 'not configured'; await t.verify(); return 'ok'; }
-module.exports = { notify, sendTest, check, configured };
+module.exports = { sendFile, notify, sendTest, check, configured };
