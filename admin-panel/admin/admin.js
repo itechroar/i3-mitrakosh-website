@@ -489,6 +489,23 @@
     w.innerHTML = '<svg width="112" height="112" viewBox="0 0 112 112" aria-hidden="true"><circle cx="56" cy="56" r="' + r + '" fill="none" stroke="#e6ebf3" stroke-width="10"/><circle cx="56" cy="56" r="' + r + '" fill="none" stroke="#0d7a6e" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (c * pct / 100).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 56 56)"/></svg><b>' + pct + '%</b><small>' + (label || 'complete') + '</small>';
     return w;
   }
+var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3":"111011100010101","4":"101000111010111","5":"111010001110101","6":"101110001110101","7":"101000101110111","8":"111010001011101","9":"101110001011101","A":"111010100010111","B":"101110100010111","C":"111011101000101","D":"101011100010111","E":"111010111000101","F":"101110111000101","G":"101010001110111","H":"111010100011101","I":"101110100011101","J":"101011100011101","K":"111010101000111","L":"101110101000111","M":"111011101010001","N":"101011101000111","O":"111010111010001","P":"101110111010001","Q":"101010111000111","R":"111010101110001","S":"101110101110001","T":"101011101110001","U":"111000101010111","V":"100011101010111","W":"111000111010101","X":"100010111010111","Y":"111000101110101","Z":"100011101110101","-":"100010101110111",".":"111000101011101"," ":"100011101011101","$":"100010001000101","/":"100010001010001","+":"100010100010001","%":"101000100010001"}, C39E = '100010111011101';
+
+  function barcodeSvg(text, height) {
+    var t = String(text || '').toUpperCase().replace(/[^0-9A-Z\-. $\/+%]/g, '-'), bits = C39E + '0';
+    t.split('').forEach(function (ch) { bits += C39[ch] + '0'; });
+    bits += C39E;
+    var q = 1.7, x = 0, rects = '', i = 0;
+    while (i < bits.length) { var j = i; while (j < bits.length && bits[j] === bits[i]) j++; if (bits[i] === '1') rects += '<rect x="' + (x).toFixed(1) + '" y="0" width="' + ((j - i) * q).toFixed(1) + '" height="' + height + '"/>'; x += (j - i) * q; i = j; }
+    var w = document.createElement('span'); w.className = 'barcode';
+    w.innerHTML = '<svg width="' + Math.ceil(x) + '" height="' + height + '" viewBox="0 0 ' + Math.ceil(x) + ' ' + height + '" role="img" aria-label="Barcode ' + t + '" fill="#111">' + rects + '</svg><small>' + t + '</small>';
+    return w;
+  }
+  function printSheet(sheet) {
+    document.body.appendChild(sheet); document.body.classList.add('print-sheet');
+    function done() { document.body.classList.remove('print-sheet'); sheet.remove(); window.removeEventListener('afterprint', done); }
+    window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 100);
+  }
   function exitDocs(tab) {
     tab = XTABS.some(function (t) { return t[0] === tab; }) ? tab : 'overview';
     var root = h('div', { 'class': 'xp' }), data, body = h('div', { 'class': 'xbodywrap' });
@@ -542,6 +559,92 @@
         return h('div', { 'class': 'idt' }, h('span', null, x[0]), h('b', null, x[1] || '—'), compact ? null : b);
       }));
     }
+
+    function companyName() { return data.case.company || 'I3 Mitrakosh Infotech Private Limited'; }
+    function letterhead(refNo, extra) {
+      return h('div', { 'class': 'sh-head' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, companyName()), h('span', null, 'Human Resources · ' + (data.registration.values.work_location || 'Registered office'))),
+        h('div', { 'class': 'sh-no' }, h('b', null, refNo), h('span', null, extra || 'Date: ' + dshort(today()))));
+    }
+    function sheetBase(title, refNo, draft) {
+      var sh = h('div', { 'class': 'sheet' + (draft ? ' letter' : '') });
+      sh.appendChild(letterhead(refNo));
+      if (draft) sh.appendChild(h('div', { 'class': 'sh-mark' }, 'DRAFT TEMPLATE'));
+      sh.appendChild(h('h2', { 'class': 'sh-title' }, title));
+      return sh;
+    }
+    function sign(label, name) { return h('div', { 'class': 'sh-sign one' }, h('div', null, h('div', { 'class': 'sline' }), h('b', null, label), h('span', null, name || ''), h('small', null, 'Seal and signature'))); }
+    function receiptContent(n) {
+      var d = data, c = d.case;
+      return h('div', { 'class': 'tk-grid' }, [['Employee', c.employee_name], ['Employee code', c.employee_id], ['Designation', c.designation], ['Last working day', c.last_working_day ? dshort(c.last_working_day) : '—'],
+        ['Registration number', n.registration], ['Application number', n.application], ['ID number', n.id], ['Login number', n.login]].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); }));
+    }
+    function receipt() {
+      var d = data, n = d.registration.numbers, at = d.registration.submitted_at ? dshort(String(d.registration.submitted_at).slice(0, 10)) : '';
+      return h('div', { 'class': 'ticket' },
+        h('div', { 'class': 'tk-main' }, h('div', { 'class': 'tk-top' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, 'Exit registration receipt'), h('span', null, companyName())), h('span', { 'class': 'tk-ok' }, xicon('M5 12.5l4.5 4.5L19 7.5', 14), 'Received')),
+          receiptContent(n), h('p', { 'class': 'tk-foot' }, 'Submitted on ' + at + '. Keep these numbers. They stay the same if you update the form.')),
+        h('div', { 'class': 'tk-stub' }, barcodeSvg(n.registration, 64), h('button', { 'class': 'sec sm noprint', onclick: printReceipt }, 'Print receipt'), h('button', { 'class': 'sec sm noprint', onclick: function () { printForm(); } }, 'Print full form')));
+    }
+    function printReceipt() {
+      var n = data.registration.numbers, sh = sheetBase('Exit Registration Receipt', n.registration, false);
+      sh.appendChild(receiptContent(n)); sh.appendChild(h('div', { 'class': 'sh-bc' }, barcodeSvg(n.registration, 70)));
+      sh.appendChild(h('p', { 'class': 'sh-foot' }, 'This receipt confirms that the exit registration was received. It is not a relieving letter or a settlement statement.'));
+      sh.appendChild(h('div', { 'class': 'sh-stamp' }, 'Received by HR · Stamp and date'));
+      printSheet(sh);
+    }
+    function banner() {
+      var d = data, c = d.case, v = d.registration.values, lwd = c.last_working_day, res = c.resignation_date, left = lwd ? dayDiff(lwd) : null;
+      var total = lwd && res ? Math.max(1, Math.round((new Date(lwd) - new Date(res)) / 86400000)) : 0, elapsed = res ? Math.round((new Date(today()) - new Date(res)) / 86400000) : 0;
+      var pct = total ? Math.min(100, Math.max(0, Math.round(elapsed * 100 / total))) : 0;
+      var ini = (c.employee_name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase();
+      return h('div', { 'class': 'xbanner' },
+        h('div', { 'class': 'xb-l' }, h('div', { 'class': 'avatar big' }, ini), h('div', null, h('h2', null, c.employee_name), h('p', null, [c.designation, v.department].filter(Boolean).join(' · ')),
+          h('div', { 'class': 'xb-chips' }, [c.employee_id && 'Code ' + c.employee_id, v.employment_type, v.work_location, v.notice_option].filter(Boolean).map(function (t) { return h('span', null, t); })))),
+        h('div', { 'class': 'xb-r' }, h('small', null, left === null ? 'Notice period' : left > 0 ? 'Notice period ends in' : left === 0 ? 'Last working day' : 'Notice period ended'),
+          h('b', null, left === null ? '—' : left > 0 ? plural(left, 'day') : left === 0 ? 'Today' : plural(-left, 'day') + ' ago'),
+          total ? h('span', { 'class': 'xb-bar' }, h('i', { style: 'width:' + pct + '%' })) : null,
+          total ? h('small', null, dshort(res) + ' to ' + dshort(lwd)) : null));
+    }
+    function letter(kind) {
+      if (data.registration.status !== 'submitted') { toast('Submit the registration first. The letters use its details.', true); return; }
+      var d = data, c = d.case, v = d.registration.values, n = d.registration.numbers, lwd = dshort(c.last_working_day), doj = dshort(c.joining_date), nm = c.employee_name, sh;
+      var para = function (t) { return h('p', { 'class': 'lp' }, t); };
+      var blank = function (w) { return h('span', { 'class': 'blank', style: 'min-width:' + (w || 90) + 'px' }); };
+      if (kind === 'relieving-letter') {
+        sh = sheetBase('Relieving Letter', 'Ref: I3/HR/REL/' + n.registration, true);
+        sh.appendChild(h('p', { 'class': 'lp addr' }, nm, h('br'), 'Employee code: ' + c.employee_id, h('br'), v.current_address || ''));
+        sh.appendChild(para('Dear ' + nm + ','));
+        sh.appendChild(para('This is to confirm that you were employed with ' + companyName() + ' as ' + c.designation + ' (' + (v.department || '') + ') from ' + doj + '. You tendered your resignation on ' + dshort(c.resignation_date) + ', and it has been accepted.'));
+        sh.appendChild(para('You are relieved from your duties at the close of business hours on ' + lwd + '. Your full and final settlement will be processed as per company policy and paid to your registered bank account.'));
+        sh.appendChild(para('We thank you for your contribution and wish you success in your future endeavours.'));
+        sh.appendChild(para('Yours sincerely,')); sh.appendChild(sign('Authorised signatory', v.hr_contact || 'Human Resources'));
+      } else if (kind === 'experience-letter') {
+        sh = sheetBase('Experience Certificate', 'Ref: I3/HR/EXP/' + n.registration, true);
+        sh.appendChild(para('To whom it may concern,'));
+        sh.appendChild(para('This is to certify that ' + nm + ' (Employee code ' + c.employee_id + ') worked with ' + companyName() + ' from ' + doj + ' to ' + lwd + ', a period of ' + (d.tenure ? d.tenure.text : '') + '. At the time of leaving, the employee held the position of ' + c.designation + ' in the ' + (v.department || '') + ' department' + (v.employment_type ? ' as a ' + v.employment_type.toLowerCase() + ' employee' : '') + '.'));
+        sh.appendChild(h('p', { 'class': 'lp' }, 'Responsibilities and skills (HR to complete): ', blank(260)));
+        sh.appendChild(h('p', { 'class': 'lp' }, 'Conduct during employment (HR to complete): ', blank(220)));
+        sh.appendChild(para('We wish ' + nm + ' all the best.')); sh.appendChild(sign('Authorised signatory', v.hr_contact || 'Human Resources'));
+      } else if (kind === 'no-dues') {
+        sh = sheetBase('No Dues Certificate', 'Ref: I3/HR/NDC/' + n.registration, true);
+        sh.appendChild(para('This is to certify that ' + nm + ' (Employee code ' + c.employee_id + ', ' + c.designation + ') has returned the items and completed the clearance below as of ' + dshort(today()) + '. The last working day is ' + lwd + '.'));
+        sh.appendChild(h('table', { 'class': 'lt' }, h('tr', null, ['Department', 'Item', 'Status', 'Date', 'Sign-off'].map(function (x) { return h('th', null, x); })),
+          d.clearance.map(function (it) { return h('tr', null, h('td', null, it.owner), h('td', null, it.title), h('td', null, it.status === 'cleared' ? 'Cleared' : it.status === 'na' ? 'Not applicable' : 'Pending'), h('td', null, it.cleared_on ? dshort(it.cleared_on) : ''), h('td', { 'class': 'sig' })); })));
+        sh.appendChild(sign('HR head', ''));
+      } else {
+        sh = sheetBase('Full and Final Settlement Statement', 'Ref: I3/PAY/FNF/' + n.registration, true);
+        sh.appendChild(h('table', { 'class': 'lt kv2' }, [['Employee', nm + ' (' + c.employee_id + ')'], ['Designation', c.designation], ['Date of joining', doj], ['Last working day', lwd], ['Notice arrangement', v.notice_option || ''], ['Leave balance (estimate)', v.leave_balance_days !== '' && v.leave_balance_days != null ? v.leave_balance_days + ' days' : ''],
+          ['Salary account', (v.bank_name || '') + (v.account_last4 ? ' ••••' + v.account_last4 : '') + (v.ifsc ? ' · ' + v.ifsc : '')]].map(function (r) { return h('tr', null, h('th', null, r[0]), h('td', null, r[1])); })));
+        var money = function (title, rows) { return h('table', { 'class': 'lt' }, h('tr', null, h('th', null, title), h('th', { 'class': 'amt' }, 'Amount (₹)')), rows.map(function (r) { return h('tr', null, h('td', null, r), h('td', { 'class': 'amt' })); })); };
+        sh.appendChild(money('Earnings', ['Salary up to the last working day', 'Leave encashment', 'Bonus or incentive', 'Reimbursements', 'Other payments']));
+        sh.appendChild(money('Deductions', ['Provident fund', 'Professional tax', 'Income tax (TDS)', 'Notice period shortfall', 'Advances and other recoveries']));
+        sh.appendChild(h('table', { 'class': 'lt total' }, h('tr', null, h('th', null, 'Net amount payable'), h('td', { 'class': 'amt' }))));
+        sh.appendChild(h('p', { 'class': 'lp small' }, 'Amounts are to be filled in by Payroll. This template only collects the details already on file.'));
+        sh.appendChild(sign('Payroll and Finance', ''));
+      }
+      sh.appendChild(h('p', { 'class': 'sh-foot' }, 'Draft prepared from the exit registration. The company issues the official document; compare it with that copy.'));
+      printSheet(sh);
+    }
     // ----- overview
     function item(l, v) { return h('div', { 'class': 'xkv' }, h('span', null, l), h('b', null, v || '—')); }
     function overview() {
@@ -553,14 +656,14 @@
           h('a', { 'class': 'btn', href: '#/exit/registration' }, 'Open registration form'));
       }
       var ini = (c.employee_name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase();
-      var record = h('div', { 'class': 'card' }, h('div', { 'class': 'xwho' }, h('div', { 'class': 'avatar' }, ini), h('div', null, h('h2', { style: 'margin:0;border:0;padding:0' }, c.employee_name), h('p', { 'class': 'sub', style: 'margin:2px 0 0' }, [c.designation, v.grade].filter(Boolean).join(' · ')))),
-        h('div', { 'class': 'kvs' }, item('Employee code', c.employee_id), item('Department', v.department), item('Employment type', v.employment_type), item('Reporting manager', v.reporting_manager),
+      var record = h('div', { 'class': 'card' }, h('h2', null, 'Employee record'),
+        h('div', { 'class': 'kvs flat' }, item('Employee code', c.employee_id), item('Department', v.department), item('Employment type', v.employment_type), item('Reporting manager', v.reporting_manager),
           item('Work location', [v.work_location, v.work_mode].filter(Boolean).join(' · ')), item('Client or project', v.client_project), item('Joined', dshort(c.joining_date)), item('Resigned', dshort(c.resignation_date)),
           item('Last working day', c.last_working_day ? dshort(c.last_working_day) : ''), item('Tenure', d.tenure && d.tenure.text), item('Notice', v.notice_period_days !== '' && v.notice_period_days != null ? plural(v.notice_period_days, 'day') + (v.notice_option ? ' · ' + v.notice_option : '') : ''), item('Reason for leaving', v.reason)));
       var prog = h('div', { 'class': 'card xprog' }, ring(s.pct, 'overall'), h('div', { 'class': 'xstats' },
         h('div', null, h('b', null, s.reg ? 'Done' : 'Open'), h('span', null, 'registration')), h('div', null, h('b', null, s.clrDone + ' of ' + d.clearance.length), h('span', null, 'cleared')),
         h('div', null, h('b', null, s.docsDone + ' of ' + d.docs.length), h('span', null, 'documents verified')), h('div', { 'class': s.late.length ? 'warn' : '' }, h('b', null, s.late.length), h('span', null, 'overdue'))));
-      return h('div', null, h('div', { 'class': 'card idcard' }, h('h2', null, 'Your numbers'), idTiles(), h('p', { 'class': 'hint' }, 'Issued when the registration was first submitted. They do not change. Quote them when you contact HR.')), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
+      return h('div', null, banner(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
     }
     function attention(s) {
       var d = data, rows = [];
@@ -635,7 +738,7 @@
       var dbtn = h('button', { 'class': 'sec', type: 'button', onclick: function () { save(false); } }, 'Save draft');
       var sbtn = h('button', { type: 'button', onclick: function () { save(true); } }, submitted ? 'Update registration' : 'Submit registration');
       sticky.appendChild(h('div', { 'class': 'xsin' }, h('div', null, msg, submitted ? h('small', null, 'Submitted ' + fmt(d.registration.submitted_at) + ' · ' + d.registration.number) : h('small', null, 'Only the last 4 digits of the account and Aadhaar are stored.')), h('div', { 'class': 'xbtns' }, dbtn, sbtn)));
-      var out = h('div', null, h('div', { 'class': 'banner' + (submitted ? ' ok' : '') }, xicon(submitted ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 8v5M12 17h.01M3 12a9 9 0 1018 0 9 9 0 00-18 0', 18), h('div', null, h('b', null, submitted ? 'Registration ' + d.registration.number : 'Exit registration form'), h('span', null, submitted ? 'You can still correct a detail and choose Update registration.' : 'Fields marked * are required to submit. Save a draft at any time.'))), idTiles(), wrap, sticky);
+      var out = h('div', null, h('div', { 'class': 'banner' + (submitted ? ' ok' : '') }, xicon(submitted ? 'M5 12.5l4.5 4.5L19 7.5' : 'M12 8v5M12 17h.01M3 12a9 9 0 1018 0 9 9 0 00-18 0', 18), h('div', null, h('b', null, submitted ? 'Registration ' + d.registration.number : 'Exit registration form'), h('span', null, submitted ? 'You can still correct a detail and choose Update registration.' : 'Fields marked * are required to submit. Save a draft at any time.'))), (submitted ? receipt() : null), wrap, sticky);
       setTimeout(refreshMsg, 0);
       return out;
     }
@@ -649,6 +752,7 @@
       }
       sheet.appendChild(h('div', { 'class': 'sh-head' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, c.company || 'I3 Mitrakosh Infotech Private Limited'), h('span', null, 'Human Resources')), h('div', { 'class': 'sh-no' }, h('b', null, d.registration.number || 'Draft'), h('span', null, d.registration.submitted_at ? 'Submitted ' + dshort(String(d.registration.submitted_at).slice(0, 10)) : 'Not submitted'))));
       var nn = d.registration.numbers || {};
+      if (nn.registration) sheet.appendChild(h('div', { 'class': 'sh-bc right' }, barcodeSvg(nn.registration, 44)));
       if (nn.registration) sheet.appendChild(h('table', { 'class': 'sh-ids' }, h('tr', null, [['Registration no.', nn.registration], ['Application no.', nn.application], ['ID no.', nn.id], ['Login no.', nn.login]].map(function (x) { return h('td', null, h('small', null, x[0]), h('b', null, x[1])); }))));
       sheet.appendChild(h('h2', { 'class': 'sh-title' }, 'Employee Exit Registration Form'));
       d.form.filter(function (s) { return s.id !== 'declaration'; }).forEach(function (s) { sheet.appendChild(tbl(s)); });
@@ -658,9 +762,7 @@
         return h('div', null, h('div', { 'class': 'sline' }, x[0] === 'Employee' ? x[1] : ''), h('b', null, x[0]), h('span', null, x[1] && x[0] !== 'Employee' ? x[1] : ''), h('small', null, x[2] ? 'Date: ' + x[2] : 'Date:'));
       })));
       sheet.appendChild(h('p', { 'class': 'sh-foot' }, 'Generated on ' + dshort(today()) + ' from the website admin. The employee signature above is typed and dated by the employee.'));
-      document.body.appendChild(sheet); document.body.classList.add('print-sheet');
-      function done() { document.body.classList.remove('print-sheet'); sheet.remove(); window.removeEventListener('afterprint', done); }
-      window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 100);
+      printSheet(sheet);
     }
 
     // ----- documents
@@ -714,7 +816,7 @@
           d.facts.length ? [h('h4', null, 'From the registration'), h('dl', { 'class': 'xfacts' }, d.facts.map(function (f) { return [h('dt', null, f.label), h('dd', null, f.value)]; }))] : null,
           h('h4', null, 'Key details to check ', prog), checks),
         h('div', null, h('h4', null, 'Record'), h('label', { 'class': 'f' }, 'Received on', rec), h('label', { 'class': 'f' }, 'Reference', ref), h('label', { 'class': 'f' }, 'Notes', nt),
-          h('div', { 'class': 'xact noprint' }, h('button', { 'class': 'sec sm', onclick: function () { requestEmail(d); } }, 'Draft request email'), flag))));
+          h('div', { 'class': 'xact noprint' }, h('div', { 'class': 'xacts' }, h('button', { 'class': 'sec sm', onclick: function () { requestEmail(d); } }, 'Draft request email'), ['relieving-letter', 'experience-letter', 'no-dues', 'fnf-settlement'].indexOf(d.key) > -1 ? h('button', { 'class': 'sec sm', onclick: function () { letter(d.key === 'fnf-settlement' ? 'fnf' : d.key); } }, 'Preview template') : null), flag))));
       return el;
     }
     function refreshTabs() { var old = root.querySelector('.xtabs'), st = root.querySelector('.stepper'), nu = tabsBar(), ns = stepper(); if (old) old.replaceWith(nu); if (st) st.replaceWith(ns); }
@@ -748,7 +850,7 @@
         h('div', { 'class': 'xbar2' }, h('b', null, done + ' of ' + d.clearance.length + ' signed off'), h('span', { 'class': 'pbar' }, h('i', { style: 'width:' + pct + '%' })))));
       owners.forEach(function (o) {
         var items = d.clearance.filter(function (x) { return x.owner === o; }), n = items.filter(function (x) { return x.status !== 'pending'; }).length;
-        wrap.appendChild(h('div', { 'class': 'card xclr' }, h('div', { 'class': 'xclrt' }, h('h3', null, o), h('span', { 'class': 'pill ' + (n === items.length ? 'ok' : '') }, n + ' of ' + items.length)),
+        wrap.appendChild(h('div', { 'class': 'card xclr' }, h('div', { 'class': 'xclrt' }, h('div', { 'class': 'xo' }, h('span', { 'class': 'oav' }, o[0]), h('h3', null, o)), h('span', { 'class': 'pill ' + (n === items.length ? 'ok' : '') }, n + ' of ' + items.length)),
           items.map(function (it) { return clrRow(it); })));
       });
       return wrap;
