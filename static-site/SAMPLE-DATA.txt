@@ -1,0 +1,19 @@
+Replace these sample values before publishing:
++91 00000 00000
+123 Sample Street, Sample City 000000, India
+6 months, final-year students and recent graduates
+Monday to Friday, 10:00 am to 6:00 pm
+Sample City
+Sample City, 1 to 3 years of experience
+Sample Hosting Provider and Sample Email Provider
+Sample Person, Grievance Officer
+This sample text assumes no cookies, analytics or advertising tools.
+U00000XX0000PTC000000
+careers@example.com
+grievance@example.com
+info@example.com
+linkedin.com/company/example
+maps.example.com/office
+Retention periods: 12 months, 6 months
+Team Member One to Four, and the three sample projects on products.html
+Also remove the sample-data note in the footer, and update the top bar and footer contact details.

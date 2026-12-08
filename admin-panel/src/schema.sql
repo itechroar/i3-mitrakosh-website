@@ -1,0 +1,119 @@
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'editor' CHECK (role IN ('admin','editor')),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS text_overrides (
+  page TEXT NOT NULL,
+  original TEXT NOT NULL,
+  replacement TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (page, original)
+);
+CREATE TABLE IF NOT EXISTS global_values (
+  original TEXT PRIMARY KEY,
+  replacement TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS page_meta (page TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS hidden_sections (page TEXT NOT NULL, heading TEXT NOT NULL, PRIMARY KEY (page, heading));
+CREATE TABLE IF NOT EXISTS custom_sections (
+  id SERIAL PRIMARY KEY,
+  page TEXT NOT NULL,
+  after_heading TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL CHECK (kind IN ('text','cards','rows','faq')),
+  heading TEXT NOT NULL,
+  intro TEXT NOT NULL DEFAULT '',
+  items JSONB NOT NULL DEFAULT '[]',
+  position INT NOT NULL DEFAULT 0,
+  visible BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS custom_sections_page_idx ON custom_sections (page);
+CREATE TABLE IF NOT EXISTS submissions (
+  id SERIAL PRIMARY KEY,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  fields JSONB NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','in_progress','done','spam')),
+  notes TEXT NOT NULL DEFAULT '',
+  ip TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS submissions_status_idx ON submissions (status, created_at DESC);
+CREATE TABLE IF NOT EXISTS media (
+  id SERIAL PRIMARY KEY,
+  filename TEXT NOT NULL UNIQUE,
+  original TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INT NOT NULL,
+  uploaded_by INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id BIGSERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  user_email TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS custom_pages (
+  slug TEXT PRIMARY KEY CHECK (slug ~ '^[a-z0-9-]{2,60}$'),
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  published BOOLEAN NOT NULL DEFAULT TRUE,
+  in_footer BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS section_order (page TEXT PRIMARY KEY, headings JSONB NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS exit_case (
+  id INT PRIMARY KEY CHECK (id = 1),
+  employee_name TEXT NOT NULL DEFAULT '',
+  employee_id TEXT NOT NULL DEFAULT '',
+  designation TEXT NOT NULL DEFAULT '',
+  company TEXT NOT NULL DEFAULT '',
+  joining_date DATE,
+  resignation_date DATE,
+  last_working_day DATE,
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS exit_docs (
+  doc_key TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'not_started',
+  received_on DATE,
+  reference TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  checks JSONB NOT NULL DEFAULT '[]',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT NOT NULL DEFAULT ''
+);
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS reg JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS reg_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS reg_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ;
+CREATE SEQUENCE IF NOT EXISTS exit_reg_seq;
+CREATE TABLE IF NOT EXISTS exit_clearance (
+  item_key TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'pending',
+  cleared_on DATE,
+  remarks TEXT NOT NULL DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_by TEXT NOT NULL DEFAULT ''
+);
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS app_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS id_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS login_no TEXT NOT NULL DEFAULT '';
+CREATE SEQUENCE IF NOT EXISTS exit_app_seq;
+CREATE SEQUENCE IF NOT EXISTS exit_id_seq START 1001;

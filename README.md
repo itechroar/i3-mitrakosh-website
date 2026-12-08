@@ -1,0 +1,11 @@
+# I3 Mitrakosh Infotech website
+
+Website and admin panel for I3 Mitrakosh Infotech Private Limited. All company details and figures are sample data; replace them before publishing.
+
+| Folder | What it holds |
+| --- | --- |
+| `admin-panel/` | Node.js, Express and PostgreSQL app that serves the site and the admin panel (pages, requests, images, design, users, exit and clearance). Start with its `README.md`. |
+| `static-site/` | The plain HTML, CSS and JavaScript site, ready to upload to any web host. |
+| `generator/` | Python scripts that generate the pages (`rebuild.sh`). Only needed to change the design in code. |
+
+Quick start for the admin app: `cd admin-panel && cp .env.example .env`, fill in `DATABASE_URL` and `SESSION_SECRET`, then `npm install && npm run migrate && npm run create-admin && npm start`.

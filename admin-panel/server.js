@@ -1,0 +1,73 @@
+require('dotenv').config();
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const session = require('express-session');
+const PgStore = require('connect-pg-simple')(session);
+const { pool, q } = require('./src/db');
+const content = require('./src/content');
+const R = require('./src/render');
+
+const prod = process.env.NODE_ENV === 'production';
+if (!process.env.DATABASE_URL) { console.error('Set DATABASE_URL in .env'); process.exit(1); }
+if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 24 || process.env.SESSION_SECRET === 'change-me') {
+  if (prod) { console.error('Set a long random SESSION_SECRET in .env'); process.exit(1); }
+  process.env.SESSION_SECRET = 'development-only-secret-change-me-please';
+}
+
+const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+
+const csp = (extra) => (req, res, next) => { res.set('Content-Security-Policy', extra); next(); };
+const SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src https://maps.google.com https://www.google.com; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'";
+const ADMIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
+
+app.get('/healthz', async (req, res) => { try { await q('SELECT 1'); res.json({ ok: true }); } catch (e) { res.status(500).json({ ok: false }); } });
+
+// Admin panel
+const sessionMw = session({
+  store: new PgStore({ pool, createTableIfMissing: true }),
+  name: 'i3sid', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 8 * 60 * 60 * 1000 },
+});
+app.get(/^\/admin$/, (req, res) => res.redirect('/admin/'));
+app.use('/admin', csp(ADMIN_CSP), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, express.static(path.join(__dirname, 'admin'), { index: 'index.html' }));
+app.use('/api/admin', csp(ADMIN_CSP), express.json({ limit: '1mb' }), sessionMw, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, require('./src/admin'));
+app.use('/api/submit', express.json({ limit: '30kb' }), require('./src/public'));
+app.get('/api/challenge', ...require('./src/public').challengeRoute);
+
+// Uploaded images
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { index: false, dotfiles: 'deny', maxAge: '7d', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
+
+// Public site
+app.use(async (req, res, next) => {
+  try { const s = await content.settings(); if (s.maintenance === 'true') { res.status(503).set('Retry-After', '3600').type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Back soon</title><body style="font-family:Inter,system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 24px;color:#14201f"><h1>We will be back soon</h1><p style="color:#4d5b5a">${R.esc(s.maintenance_message || 'The website is being updated.')}</p></body>`); return; } } catch (e) { return next(e); }
+  next();
+});
+app.get(['/', '/:name'], async (req, res, next) => {
+  const name = req.params.name || 'index.html';
+  if (!(await content.pageExists(name))) return next();
+  res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(await content.page(name));
+});
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
+app.get('/sitemap.xml', async (req, res) => {
+  const { files, custom } = await content.pageList();
+  const base = `${req.protocol}://${req.get('host')}`;
+  const urls = files.map((f) => (f === 'index.html' ? '/' : '/' + f)).concat(custom.map((p) => '/' + p.slug + '.html'));
+  res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((u) => `<url><loc>${R.esc(base + u)}</loc></url>`).join('') + '</urlset>');
+});
+app.use(express.static(R.SITE, { index: false, extensions: false, maxAge: '1h', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
+app.use(async (req, res, next) => {
+  try { res.status(404).set('Content-Security-Policy', SITE_CSP).type('html').send(await content.page('404.html')); } catch (e) { next(e); }
+});
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request.' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: 'The request is too large.' });
+  console.error(err); res.status(500).type('text').send('Server error');
+});
+
+const port = Number(process.env.PORT || 3000);
+if (require.main === module) app.listen(port, () => console.log(`Site: http://localhost:${port}   Admin: http://localhost:${port}/admin/`));
+module.exports = app;

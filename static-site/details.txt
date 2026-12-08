@@ -1,0 +1,38 @@
+Type your real value after each arrow, then run fill_details.py. Leave blank to keep the sample. Use a single dash to remove the text.
+The same value can appear in several places; it is replaced everywhere.
+
++91 00000 00000 => 
+123 Sample Street, Sample City 000000, India => 
+6 months, final-year students and recent graduates => 
+Monday to Friday, 10:00 am to 6:00 pm => 
+Sample City => 
+Sample City, 1 to 3 years of experience => 
+Sample Hosting Provider and Sample Email Provider => 
+Sample Person, Grievance Officer => 
+This sample text assumes no cookies, analytics or advertising tools. => 
+U00000XX0000PTC000000 => 
+careers@example.com => 
+grievance@example.com => 
+info@example.com => 
+linkedin.com/company/example => 
+maps.example.com/office => 
+123+Sample+Street,+India => 
+Team Member One => 
+Team Member Two => 
+Team Member Three => 
+Team Member Four => 
+Sample Client 1 => 
+Sample Client 2 => 
+Sample Client 3 => 
+Sample Client 4 => 
+Sample Client 5 => 
+Sample Client 6 => 
+Sample Client 7 => 
+Sample Client 8 => 
+Sample Person One => 
+Sample Person Two => 
+Sample Person Three => 
+Principal, Sample School => 
+Owner, Sample Trading Company => 
+Manager, Sample Services Firm => 
+Preview with sample contact, team and company data => 

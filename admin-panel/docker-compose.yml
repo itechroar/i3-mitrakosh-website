@@ -1,0 +1,37 @@
+# Runs the website, admin and PostgreSQL together.
+# 1. Copy .env.example to .env and set SESSION_SECRET (and SMTP lines if you want email alerts).
+# 2. docker compose up -d --build
+# 3. docker compose exec app node scripts/create-admin.js
+# Put HTTPS (Caddy, nginx or your host) in front before using the admin on the internet.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: i3
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-this-database-password}
+      POSTGRES_DB: i3site
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U i3 -d i3site"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://i3:${DB_PASSWORD:-change-this-database-password}@db:5432/i3site
+      NODE_ENV: production
+      TRUST_PROXY: "1"
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+volumes:
+  dbdata:
+  uploads:

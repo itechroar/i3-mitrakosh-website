@@ -1,0 +1,493 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const multer = require('multer');
+const rateLimit = require('express-rate-limit');
+const { q } = require('./db');
+const { wrap, audit, clean, SAFE_VALUE, EMAIL } = require('./util');
+const content = require('./content');
+const R = require('./render');
+
+const router = express.Router();
+const UPLOADS = path.join(__dirname, '..', 'uploads');
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
+const bad = (res, msg, code = 400) => res.status(code).json({ error: msg });
+
+// Same-site check for anything that changes data.
+router.use((req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (origin) { try { if (new URL(origin).host !== req.headers.host) return bad(res, 'Request blocked.', 403); } catch (e) { return bad(res, 'Request blocked.', 403); } }
+  next();
+});
+
+const loginLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again in 15 minutes.' } });
+
+router.post('/login', loginLimit, wrap(async (req, res) => {
+  const email = clean(req.body.email, 200).trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const r = await q('SELECT * FROM users WHERE email = $1', [email]);
+  const u = r.rows[0];
+  const ok = await bcrypt.compare(password, u ? u.password_hash : DUMMY_HASH);
+  if (!u || !ok || !u.active) return bad(res, 'Wrong email or password.', 401);
+  await new Promise((resolve, reject) => req.session.regenerate((e) => (e ? reject(e) : resolve())));
+  req.session.user = { id: u.id, email: u.email, name: u.name, role: u.role };
+  req.session.csrf = crypto.randomBytes(24).toString('hex');
+  await q('UPDATE users SET last_login = now() WHERE id = $1', [u.id]);
+  await audit(req, 'login');
+  res.json({ user: req.session.user, csrf: req.session.csrf });
+}));
+
+router.get('/me', (req, res) => {
+  if (!req.session.user) return res.json({ user: null });
+  res.json({ user: req.session.user, csrf: req.session.csrf });
+});
+
+// Everything below needs a signed-in user.
+router.use((req, res, next) => {
+  if (!req.session.user) return bad(res, 'Please sign in.', 401);
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-csrf-token') !== req.session.csrf) return bad(res, 'Your session expired. Reload the page.', 403);
+  next();
+});
+const adminOnly = (req, res, next) => (req.session.user.role === 'admin' ? next() : bad(res, 'Only administrators can do this.', 403));
+
+router.post('/logout', wrap(async (req, res) => { await audit(req, 'logout'); req.session.destroy(() => res.json({ ok: true })); }));
+
+router.post('/password', wrap(async (req, res) => {
+  const { current, next: np } = req.body;
+  if (String(np || '').length < 10) return bad(res, 'The new password needs at least 10 characters.');
+  const r = await q('SELECT password_hash FROM users WHERE id = $1', [req.session.user.id]);
+  if (!(await bcrypt.compare(String(current || ''), r.rows[0].password_hash))) return bad(res, 'Your current password is wrong.', 403);
+  await q('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(String(np), 12), req.session.user.id]);
+  await audit(req, 'password changed');
+  res.json({ ok: true });
+}));
+
+// ---- Dashboard
+router.get('/stats', wrap(async (req, res) => {
+  const [a, b, c, d, e] = await Promise.all([
+    q("SELECT count(*)::int AS n FROM submissions WHERE status = 'new'"),
+    q('SELECT count(*)::int AS n FROM submissions'),
+    q("SELECT to_char(d::date,'YYYY-MM-DD') AS day, coalesce(count(s.id),0)::int AS n FROM generate_series(current_date - 13, current_date, '1 day') d LEFT JOIN submissions s ON s.created_at::date = d::date GROUP BY d ORDER BY d"),
+    q('SELECT (SELECT count(*) FROM text_overrides)::int AS texts, (SELECT count(*) FROM custom_sections)::int AS sections, (SELECT count(*) FROM media)::int AS media'),
+    q('SELECT id, kind, name, email, status, created_at FROM submissions ORDER BY created_at DESC LIMIT 6'),
+  ]);
+  res.json({ newCount: a.rows[0].n, total: b.rows[0].n, days: c.rows, ...d.rows[0], recent: e.rows });
+}));
+
+// ---- Inbox
+router.get('/submissions', wrap(async (req, res) => {
+  const status = ['new', 'in_progress', 'done', 'spam'].includes(req.query.status) ? req.query.status : null;
+  const term = clean(req.query.q, 100).trim();
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1), per = 25;
+  const where = [], args = [];
+  if (status) { args.push(status); where.push(`status = $${args.length}`); }
+  if (term) { args.push('%' + term.replace(/[%_\\]/g, '\\$&') + '%'); where.push(`(name ILIKE $${args.length} OR email ILIKE $${args.length} OR subject ILIKE $${args.length} OR fields::text ILIKE $${args.length})`); }
+  const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const total = (await q(`SELECT count(*)::int AS n FROM submissions ${w}`, args)).rows[0].n;
+  const rows = (await q(`SELECT * FROM submissions ${w} ORDER BY created_at DESC LIMIT ${per} OFFSET ${(page - 1) * per}`, args)).rows;
+  res.json({ rows, total, page, pages: Math.max(1, Math.ceil(total / per)) });
+}));
+
+const csvCell = (v) => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+router.get('/submissions.csv', wrap(async (req, res) => {
+  const rows = (await q('SELECT * FROM submissions ORDER BY created_at DESC')).rows;
+  const head = ['ID', 'Date', 'Type', 'Subject', 'Name', 'Email', 'Phone', 'Status', 'Notes', 'Details'];
+  const out = [head.map(csvCell).join(',')].concat(rows.map((r) => [r.id, r.created_at.toISOString(), r.kind, r.subject, r.name, r.email, r.phone, r.status, r.notes, Object.entries(r.fields).map(([k, v]) => k + ': ' + v).join(' | ')].map(csvCell).join(',')));
+  res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', 'attachment; filename="requests.csv"').send('﻿' + out.join('\r\n'));
+}));
+
+router.patch('/submissions/:id', wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const sets = [], args = [];
+  if (req.body.status !== undefined) { if (!['new', 'in_progress', 'done', 'spam'].includes(req.body.status)) return bad(res, 'Unknown status.'); args.push(req.body.status); sets.push(`status = $${args.length}`); }
+  if (req.body.notes !== undefined) { args.push(clean(req.body.notes, 4000)); sets.push(`notes = $${args.length}`); }
+  if (!sets.length) return bad(res, 'Nothing to change.');
+  args.push(id);
+  const r = await q(`UPDATE submissions SET ${sets.join(', ')} WHERE id = $${args.length} RETURNING *`, args);
+  if (!r.rows[0]) return bad(res, 'Not found.', 404);
+  await audit(req, 'request updated', '#' + id);
+  res.json(r.rows[0]);
+}));
+router.delete('/submissions/:id', wrap(async (req, res) => {
+  await q('DELETE FROM submissions WHERE id = $1', [parseInt(req.params.id, 10)]);
+  await audit(req, 'request deleted', '#' + req.params.id);
+  res.json({ ok: true });
+}));
+
+// ---- Pages: text, SEO, sections
+const pageName = (req, res) => { const n = String(req.params.file); if (!R.isPage(n)) { bad(res, 'Unknown page.', 404); return null; } return n; };
+
+router.get('/pages', wrap(async (req, res) => {
+  const order = (f) => (f === 'index.html' ? 0 : f === '404.html' ? 2 : 1);
+  const own = R.listPages().sort((x, y) => order(x) - order(y) || x.localeCompare(y)).map((f) => ({ file: f, title: R.describe(f).title, custom: false }));
+  const extra = (await q('SELECT slug, title, published FROM custom_pages ORDER BY created_at')).rows.map((r) => ({ file: r.slug + '.html', title: r.title, custom: true, published: r.published }));
+  res.json(own.concat(extra));
+}));
+router.get('/pages/:file', wrap(async (req, res) => {
+  const fileName = String(req.params.file);
+  if (!R.isPage(fileName)) {
+    const cp = (await q('SELECT * FROM custom_pages WHERE slug = $1', [fileName.replace(/\.html$/, '')])).rows[0];
+    if (!cp || !/\.html$/.test(fileName)) return bad(res, 'Unknown page.', 404);
+    const cs = (await q('SELECT * FROM custom_sections WHERE page = $1 ORDER BY position, id', [fileName])).rows;
+    return res.json({ file: fileName, custom: true, page: cp, defaults: { title: cp.title, description: cp.description }, meta: { title: '', description: '' }, texts: [], sections: [], customs: cs, order: [] });
+  }
+  const n = fileName;
+  const d = R.describe(n);
+  const [ov, meta, hid, cs] = await Promise.all([
+    q("SELECT page, original, replacement FROM text_overrides WHERE page IN ($1,'*')", [n]),
+    q('SELECT title, description FROM page_meta WHERE page = $1', [n]),
+    q('SELECT heading FROM hidden_sections WHERE page = $1', [n]),
+    q('SELECT * FROM custom_sections WHERE page = $1 ORDER BY position, id', [n]),
+  ]);
+  const savedOrder = (await q('SELECT headings FROM section_order WHERE page = $1', [n])).rows[0];
+  const own = new Map(), all = new Map();
+  for (const r of ov.rows) (r.page === '*' ? all : own).set(r.original, r.replacement);
+  const hidden = new Set(hid.rows.map((r) => r.heading));
+  res.json({
+    file: n, defaults: { title: d.title, description: d.description }, meta: meta.rows[0] || { title: '', description: '' },
+    texts: d.texts.map((t) => ({ ...t, replacement: own.has(t.text) ? own.get(t.text) : (all.has(t.text) ? all.get(t.text) : null), scope: own.has(t.text) ? 'page' : (all.has(t.text) ? 'all' : null) })),
+    sections: orderSections(d.sections, savedOrder ? savedOrder.headings : []).map((h) => ({ heading: h, hidden: hidden.has(h) })),
+    customs: cs.rows, order: savedOrder ? savedOrder.headings : [],
+  });
+}));
+function orderSections(list, saved) {
+  if (!saved || !saved.length) return list;
+  const known = list.filter((h) => saved.includes(h)).sort((a, b) => saved.indexOf(a) - saved.indexOf(b));
+  let i = 0;
+  return list.map((h) => (saved.includes(h) ? known[i++] : h));
+}
+router.put('/pages/:file/order', wrap(async (req, res) => {
+  const n = pageName(req, res); if (!n) return;
+  const all = R.describe(n).sections;
+  const list = (Array.isArray(req.body.headings) ? req.body.headings : []).map((h) => R.norm(clean(h, 300)));
+  if (list.length !== all.length || list.some((h) => !all.includes(h)) || new Set(list).size !== list.length) return bad(res, 'The list of sections does not match this page.');
+  await q('INSERT INTO section_order (page, headings) VALUES ($1,$2) ON CONFLICT (page) DO UPDATE SET headings = EXCLUDED.headings', [n, JSON.stringify(list)]);
+  content.invalidate(); await audit(req, 'sections reordered', n);
+  res.json({ ok: true });
+}));
+router.delete('/pages/:file/order', wrap(async (req, res) => {
+  const n = pageName(req, res); if (!n) return;
+  await q('DELETE FROM section_order WHERE page = $1', [n]);
+  content.invalidate(); await audit(req, 'section order reset', n);
+  res.json({ ok: true });
+}));
+router.put('/pages/:file/text', wrap(async (req, res) => {
+  const n = pageName(req, res); if (!n) return;
+  const original = R.norm(clean(req.body.original, 2000));
+  const replacement = clean(req.body.replacement, 2000);
+  const scope = req.body.all ? '*' : n;
+  if (!original) return bad(res, 'Missing text.');
+  // Reject if the text is not on this page, so only real text can be targeted.
+  if (!R.describe(n).texts.some((t) => t.text === original)) return bad(res, 'That text is not on this page.');
+  if (req.body.revert || replacement === '' || replacement === original) {
+    await q("DELETE FROM text_overrides WHERE original = $1 AND page IN ($2, '*')", [original, n]);
+  } else {
+    await q('INSERT INTO text_overrides (page, original, replacement) VALUES ($1,$2,$3) ON CONFLICT (page, original) DO UPDATE SET replacement = EXCLUDED.replacement, updated_at = now()', [scope, original, replacement]);
+  }
+  content.invalidate();
+  await audit(req, 'text edited', n + ': ' + original.slice(0, 60));
+  res.json({ ok: true });
+}));
+router.put('/pages/:file/meta', wrap(async (req, res) => {
+  const n = pageName(req, res); if (!n) return;
+  await q('INSERT INTO page_meta (page, title, description) VALUES ($1,$2,$3) ON CONFLICT (page) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description', [n, clean(req.body.title, 200), clean(req.body.description, 400)]);
+  content.invalidate(); await audit(req, 'SEO edited', n);
+  res.json({ ok: true });
+}));
+router.put('/pages/:file/hidden', wrap(async (req, res) => {
+  const n = pageName(req, res); if (!n) return;
+  const heading = R.norm(clean(req.body.heading, 300));
+  if (!R.describe(n).sections.includes(heading)) return bad(res, 'That section is not on this page.');
+  if (req.body.hidden) await q('INSERT INTO hidden_sections (page, heading) VALUES ($1,$2) ON CONFLICT DO NOTHING', [n, heading]);
+  else await q('DELETE FROM hidden_sections WHERE page = $1 AND heading = $2', [n, heading]);
+  content.invalidate(); await audit(req, req.body.hidden ? 'section hidden' : 'section shown', n + ': ' + heading);
+  res.json({ ok: true });
+}));
+
+// ---- Custom sections
+const IMG = /^\/uploads\/[A-Za-z0-9._-]+$/;
+async function readSection(body) {
+  const kind = ['text', 'cards', 'rows', 'faq'].includes(body.kind) ? body.kind : null;
+  const heading = clean(body.heading, 200).trim();
+  if (!kind) return { error: 'Choose a section type.' };
+  if (!heading) return { error: 'Add a heading.' };
+  if (!R.isPage(String(body.page)) && !(await q('SELECT 1 FROM custom_pages WHERE slug = $1', [String(body.page).replace(/\.html$/, '')])).rows[0]) return { error: 'Unknown page.' };
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60).map((i) => ({
+    title: clean(i.title, 200), text: clean(i.text, 2000), image: IMG.test(String(i.image || '')) ? i.image : '',
+  })).filter((i) => i.title || i.text);
+  return { v: { page: String(body.page), after: clean(body.after_heading, 300), kind, heading, intro: clean(body.intro, 600), items, position: parseInt(body.position, 10) || 0, visible: body.visible !== false } };
+}
+router.post('/sections', wrap(async (req, res) => {
+  const { v, error } = await readSection(req.body); if (error) return bad(res, error);
+  const r = await q('INSERT INTO custom_sections (page, after_heading, kind, heading, intro, items, position, visible) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [v.page, v.after, v.kind, v.heading, v.intro, JSON.stringify(v.items), v.position, v.visible]);
+  content.invalidate(); await audit(req, 'section added', v.page + ': ' + v.heading);
+  res.json(r.rows[0]);
+}));
+router.put('/sections/:id', wrap(async (req, res) => {
+  const { v, error } = await readSection(req.body); if (error) return bad(res, error);
+  const r = await q('UPDATE custom_sections SET page=$1, after_heading=$2, kind=$3, heading=$4, intro=$5, items=$6, position=$7, visible=$8 WHERE id=$9 RETURNING *', [v.page, v.after, v.kind, v.heading, v.intro, JSON.stringify(v.items), v.position, v.visible, parseInt(req.params.id, 10)]);
+  if (!r.rows[0]) return bad(res, 'Not found.', 404);
+  content.invalidate(); await audit(req, 'section edited', v.page + ': ' + v.heading);
+  res.json(r.rows[0]);
+}));
+router.delete('/sections/:id', wrap(async (req, res) => {
+  await q('DELETE FROM custom_sections WHERE id = $1', [parseInt(req.params.id, 10)]);
+  content.invalidate(); await audit(req, 'section deleted', '#' + req.params.id);
+  res.json({ ok: true });
+}));
+
+// ---- New pages
+const RESERVED = new Set(['admin', 'api', 'uploads', 'healthz', 'index', 'robots', 'sitemap', 'logo', 'images', 'static']);
+const slugify = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+router.post('/custom-pages', wrap(async (req, res) => {
+  const title = clean(req.body.title, 120).trim();
+  if (!title) return bad(res, 'Add a page title.');
+  const slug = slugify(req.body.slug || title);
+  if (slug.length < 2) return bad(res, 'The address needs at least 2 letters or digits.');
+  if (RESERVED.has(slug) || R.isPage(slug + '.html')) return bad(res, 'That address is already used by the site. Choose another.');
+  try {
+    const r = await q('INSERT INTO custom_pages (slug, title, subtitle, description, published, in_footer) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [slug, title, clean(req.body.subtitle, 300), clean(req.body.description, 400), req.body.published !== false, !!req.body.in_footer]);
+    content.invalidate(); await audit(req, 'page created', slug);
+    res.json(r.rows[0]);
+  } catch (e) { if (e.code === '23505') return bad(res, 'A page with that address already exists.', 409); throw e; }
+}));
+router.put('/custom-pages/:slug', wrap(async (req, res) => {
+  const title = clean(req.body.title, 120).trim();
+  if (!title) return bad(res, 'Add a page title.');
+  const r = await q('UPDATE custom_pages SET title=$1, subtitle=$2, description=$3, published=$4, in_footer=$5 WHERE slug=$6 RETURNING *', [title, clean(req.body.subtitle, 300), clean(req.body.description, 400), req.body.published !== false, !!req.body.in_footer, String(req.params.slug)]);
+  if (!r.rows[0]) return bad(res, 'Not found.', 404);
+  content.invalidate(); await audit(req, 'page edited', req.params.slug);
+  res.json(r.rows[0]);
+}));
+router.delete('/custom-pages/:slug', wrap(async (req, res) => {
+  const slug = String(req.params.slug);
+  await q('DELETE FROM custom_sections WHERE page = $1', [slug + '.html']);
+  await q('DELETE FROM custom_pages WHERE slug = $1', [slug]);
+  content.invalidate(); await audit(req, 'page deleted', slug);
+  res.json({ ok: true });
+}));
+
+// ---- Company details
+router.get('/company', wrap(async (req, res) => {
+  const set = new Map((await q('SELECT original, replacement FROM global_values')).rows.map((r) => [r.original, r.replacement]));
+  res.json(content.companyOriginals().map((o) => ({ original: o, replacement: set.get(o) || '' })));
+}));
+router.put('/company', wrap(async (req, res) => {
+  const original = String(req.body.original || '');
+  const replacement = clean(req.body.replacement, 200).trim();
+  if (!content.companyOriginals().includes(original)) return bad(res, 'Unknown item.');
+  if (!SAFE_VALUE.test(replacement)) return bad(res, 'Do not use these characters: < > " \' ` \\ &  (write "and" instead of &).');
+  if (/@/.test(original) && replacement && !EMAIL.test(replacement)) return bad(res, 'Enter a valid email address.');
+  if (!replacement) await q('DELETE FROM global_values WHERE original = $1', [original]);
+  else await q('INSERT INTO global_values (original, replacement) VALUES ($1,$2) ON CONFLICT (original) DO UPDATE SET replacement = EXCLUDED.replacement, updated_at = now()', [original, replacement]);
+  content.invalidate(); await audit(req, 'company detail edited', original.slice(0, 60));
+  res.json({ ok: true });
+}));
+
+// ---- Media
+const TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' };
+const upload = multer({
+  storage: multer.diskStorage({ destination: UPLOADS, filename: (req, f, cb) => cb(null, crypto.randomBytes(12).toString('hex') + (TYPES[f.mimetype] || '.bin')) }),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, f, cb) => (TYPES[f.mimetype] ? cb(null, true) : cb(new Error('Only PNG, JPG, WebP and GIF images are allowed.'))),
+});
+function magicOk(file) {
+  const b = Buffer.alloc(12); const fd = fs.openSync(file, 'r'); fs.readSync(fd, b, 0, 12, 0); fs.closeSync(fd);
+  return (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || b.toString('ascii', 0, 3) === 'GIF' || (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP');
+}
+router.get('/media', wrap(async (req, res) => res.json((await q('SELECT * FROM media ORDER BY created_at DESC')).rows.map((m) => ({ ...m, url: '/uploads/' + m.filename })))));
+router.post('/media', (req, res, next) => upload.single('file')(req, res, (err) => (err ? bad(res, err.code === 'LIMIT_FILE_SIZE' ? 'The image is larger than 5 MB.' : err.message) : next())), wrap(async (req, res) => {
+  if (!req.file) return bad(res, 'Choose an image.');
+  if (!magicOk(req.file.path)) { fs.unlinkSync(req.file.path); return bad(res, 'That file is not a real image.'); }
+  const r = await q('INSERT INTO media (filename, original, mime, size, uploaded_by) VALUES ($1,$2,$3,$4,$5) RETURNING *', [req.file.filename, clean(req.file.originalname, 200), req.file.mimetype, req.file.size, req.session.user.id]);
+  await audit(req, 'image uploaded', req.file.originalname);
+  res.json({ ...r.rows[0], url: '/uploads/' + r.rows[0].filename });
+}));
+router.delete('/media/:id', wrap(async (req, res) => {
+  const r = await q('DELETE FROM media WHERE id = $1 RETURNING filename', [parseInt(req.params.id, 10)]);
+  if (r.rows[0]) { try { fs.unlinkSync(path.join(UPLOADS, path.basename(r.rows[0].filename))); } catch (e) {} }
+  await audit(req, 'image deleted', r.rows[0] ? r.rows[0].filename : '');
+  res.json({ ok: true });
+}));
+
+// ---- Users (administrators only)
+router.get('/users', adminOnly, wrap(async (req, res) => res.json((await q('SELECT id, email, name, role, active, created_at, last_login FROM users ORDER BY id')).rows)));
+router.post('/users', adminOnly, wrap(async (req, res) => {
+  const email = clean(req.body.email, 200).trim().toLowerCase(), name = clean(req.body.name, 100).trim();
+  if (!EMAIL.test(email) || !name) return bad(res, 'Enter a name and a valid email.');
+  if (String(req.body.password || '').length < 10) return bad(res, 'The password needs at least 10 characters.');
+  const role = req.body.role === 'admin' ? 'admin' : 'editor';
+  try {
+    const r = await q('INSERT INTO users (email, name, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id, email, name, role, active', [email, name, await bcrypt.hash(String(req.body.password), 12), role]);
+    await audit(req, 'user added', email); res.json(r.rows[0]);
+  } catch (e) { if (e.code === '23505') return bad(res, 'A user with that email already exists.', 409); throw e; }
+}));
+router.put('/users/:id', adminOnly, wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const cur = (await q('SELECT * FROM users WHERE id = $1', [id])).rows[0];
+  if (!cur) return bad(res, 'Not found.', 404);
+  const role = req.body.role === 'admin' ? 'admin' : req.body.role === 'editor' ? 'editor' : cur.role;
+  const active = req.body.active === undefined ? cur.active : !!req.body.active;
+  if (id === req.session.user.id && (!active || role !== 'admin')) return bad(res, 'You cannot remove your own administrator access.');
+  const name = clean(req.body.name || cur.name, 100).trim();
+  let hash = cur.password_hash;
+  if (req.body.password) { if (String(req.body.password).length < 10) return bad(res, 'The password needs at least 10 characters.'); hash = await bcrypt.hash(String(req.body.password), 12); }
+  await q('UPDATE users SET name=$1, role=$2, active=$3, password_hash=$4 WHERE id=$5', [name, role, active, hash, id]);
+  await audit(req, 'user edited', cur.email);
+  res.json({ ok: true });
+}));
+router.delete('/users/:id', adminOnly, wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (id === req.session.user.id) return bad(res, 'You cannot delete your own account.');
+  await q('DELETE FROM users WHERE id = $1', [id]); await audit(req, 'user deleted', '#' + id);
+  res.json({ ok: true });
+}));
+
+// ---- Settings and activity (administrators only)
+const SETTING_KEYS = ['notify_email', 'maintenance', 'maintenance_message', 'captcha'];
+const mail = require('./mail');
+router.get('/settings', adminOnly, wrap(async (req, res) => {
+  const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
+  res.json({ notify_email: s.notify_email || '', maintenance: s.maintenance === 'true', maintenance_message: s.maintenance_message || '', captcha: s.captcha !== 'false', smtp: mail.configured() });
+}));
+router.put('/settings', adminOnly, wrap(async (req, res) => {
+  const v = { notify_email: clean(req.body.notify_email, 200).trim(), maintenance: req.body.maintenance ? 'true' : 'false', maintenance_message: clean(req.body.maintenance_message, 400), captcha: req.body.captcha === false ? 'false' : 'true' };
+  if (v.notify_email && !EMAIL.test(v.notify_email)) return bad(res, 'Enter a valid email address for notifications.');
+  for (const k of SETTING_KEYS) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, v[k]]);
+  content.invalidate(); await audit(req, 'settings changed');
+  res.json({ ok: true });
+}));
+router.post('/settings/test-email', adminOnly, wrap(async (req, res) => {
+  const to = clean(req.body.to, 200).trim();
+  if (!EMAIL.test(to)) return bad(res, 'Enter a valid email address to send the test to.');
+  try { await mail.sendTest(to); await audit(req, 'test email sent', to); res.json({ ok: true }); }
+  catch (e) { bad(res, 'Could not send: ' + String(e.message).slice(0, 200), 502); }
+}));
+
+// ---- Design (administrators only)
+const THEME_KEYS = ['theme_primary', 'theme_accent', 'font_pair', 'custom_css'];
+router.get('/design', adminOnly, wrap(async (req, res) => {
+  const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
+  res.json({ primary: s.theme_primary || '', accent: s.theme_accent || '', font_pair: s.font_pair || 'modern', custom_css: s.custom_css || '', defaults: { primary: '#14407a', accent: '#e8730c' }, fonts: Object.entries(R.FONT_PAIRS).map(([k, v]) => ({ key: k, label: v.label })) });
+}));
+router.put('/design', adminOnly, wrap(async (req, res) => {
+  const primary = String(req.body.primary || '').trim(), accent = String(req.body.accent || '').trim();
+  if (primary && !R.HEX.test(primary)) return bad(res, 'The main colour must look like #14407a.');
+  if (accent && !R.HEX.test(accent)) return bad(res, 'The accent colour must look like #e8730c.');
+  const font = R.FONT_PAIRS[req.body.font_pair] ? req.body.font_pair : 'modern';
+  const css = clean(req.body.custom_css, 8000);
+  const vals = { theme_primary: primary, theme_accent: accent, font_pair: font, custom_css: css };
+  for (const k of THEME_KEYS) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, vals[k]]);
+  content.invalidate(); await audit(req, 'design changed');
+  res.json({ ok: true });
+}));
+router.get('/activity', adminOnly, wrap(async (req, res) => res.json((await q('SELECT id, user_email, action, detail, created_at FROM audit_log ORDER BY id DESC LIMIT 200')).rows)));
+
+
+// ---- exit and clearance (administrators only)
+const EX = require('./exitdocs');
+const dateOrNull = (v) => (EX.isDate(v) ? v : null);
+async function exitState() {
+  const c = (await q('SELECT * FROM exit_case WHERE id = 1')).rows[0] || {};
+  const reg = c.reg || {};
+  const kase = { employee_name: c.employee_name || '', employee_id: c.employee_id || '', designation: c.designation || '', company: c.company || '', joining_date: c.joining_date || '', resignation_date: c.resignation_date || '', last_working_day: c.last_working_day || '', notes: c.notes || '' };
+  const registration = { status: c.reg_status || 'none', number: c.reg_no || '', submitted_at: c.submitted_at || null, values: reg, numbers: { registration: c.reg_no || '', application: c.app_no || '', id: c.id_no || '', login: c.login_no || '' } };
+  const clr = {}; (await q('SELECT * FROM exit_clearance')).rows.forEach((r) => { clr[r.item_key] = r; });
+  const held = Array.isArray(reg.assets_held) ? reg.assets_held : [];
+  const clearance = EX.CLEARANCE.map((d) => { const x = clr[d.key] || {}; const am = EX.ASSET_MAP[d.key]; return { ...d, held: am ? am.some((a) => held.includes(a)) : null, status: x.status || 'pending', cleared_on: x.cleared_on || '', remarks: x.remarks || '', updated_by: x.updated_by || '', updated_at: x.updated_at || null }; });
+  const cleared = clearance.filter((x) => x.status !== 'pending').length;
+  const ten = EX.tenure(kase.joining_date, kase.last_working_day || null);
+  const saved = {}; (await q('SELECT * FROM exit_docs')).rows.forEach((r) => { saved[r.doc_key] = r; });
+  const facts = (key) => {
+    const f = []; const add = (l, v) => { if (v) f.push({ label: l, value: String(v) }); };
+    const bank = reg.bank_name ? reg.bank_name + (reg.account_last4 ? ' ••••' + reg.account_last4 : '') : '';
+    if (key === 'relieving-letter') { add('Designation', kase.designation); add('Service', kase.joining_date && kase.last_working_day ? kase.joining_date + ' to ' + kase.last_working_day : ''); add('Notice', reg.notice_option); }
+    if (key === 'experience-letter') { add('Designation', kase.designation); add('Department', reg.department); add('Tenure', ten && ten.text); }
+    if (key === 'fnf-settlement') { add('Salary account', bank); add('IFSC', reg.ifsc); add('Notice arrangement', reg.notice_option); }
+    if (key === 'form-16' || key === 'form-12bb') add('PAN on file', EX.mask(reg.pan));
+    if (key === 'form-12bb') add('Tax regime', reg.tax_regime);
+    if (key === 'pf-documents') { add('UAN on file', EX.mask(reg.uan)); add('Joined', kase.joining_date); add('Left', kase.last_working_day); }
+    if (key === 'gratuity') { add('Service', ten && ten.text); add('Eligibility', ten ? (ten.eligible ? 'Eligible (5 or more years)' : 'Not eligible yet (needs 5 years)') : ''); }
+    if (key === 'leave-encashment') add('Leave balance (estimate)', reg.leave_balance_days !== '' && reg.leave_balance_days != null ? reg.leave_balance_days + ' days' : '');
+    if (key === 'health-insurance') add('Your choice', reg.health_insurance_option);
+    if (['relieving-letter', 'experience-letter', 'form-16'].includes(key)) add('Send by', reg.docs_delivery);
+    if (key === 'no-dues') add('Clearance', cleared + ' of ' + clearance.length + ' items signed off');
+    if (key === 'nda-noncompete') { add('Client or project', reg.client_project); add('Notice arrangement', reg.notice_option); }
+    if (['payslips', 'leave-encashment', 'health-insurance', 'bonus-letters'].includes(key)) add('Employee code', kase.employee_id);
+    return f;
+  };
+  const docs = EX.DOCS.map((d, i) => {
+    const s = saved[d.key] || {};
+    const checks = d.checks.map((_, n) => !!(Array.isArray(s.checks) && s.checks[n]));
+    return { key: d.key, no: i + 1, cat: d.cat, cat_label: EX.CATS[d.cat], issuer: d.issuer, title: d.title, purpose: d.purpose, when: d.when, optional: d.optional || '', check_labels: d.checks, checks,
+      status: s.status || 'not_started', received_on: s.received_on || '', reference: s.reference || '', notes: s.notes || '',
+      due: EX.dueDate(d, kase.last_working_day), facts: facts(d.key), not_eligible: d.key === 'gratuity' && !!ten && !ten.eligible, updated_at: s.updated_at || null, updated_by: s.updated_by || '' };
+  });
+  return { case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance };
+}
+router.get('/exit', adminOnly, wrap(async (req, res) => res.json(await exitState())));
+
+router.put('/exit/case', adminOnly, wrap(async (req, res) => {
+  const b = req.body || {};
+  await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, notes, updated_at)
+    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,now())
+    ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, notes=$8, updated_at=now()`,
+  [clean(b.employee_name, 120), clean(b.employee_id, 40), clean(b.designation, 120), clean(b.company, 160), dateOrNull(b.joining_date), dateOrNull(b.resignation_date), dateOrNull(b.last_working_day), clean(b.notes, 2000)]);
+  await audit(req, 'exit details updated');
+  res.json(await exitState());
+}));
+
+// Registration form: save a draft, or submit (validated) to get a registration number.
+router.put('/exit/registration', adminOnly, wrap(async (req, res) => {
+  const v = EX.sanitise((req.body || {}).values, clean);
+  const submit = !!(req.body || {}).submit;
+  const prev = (await q('SELECT reg_status, reg_no, app_no, id_no, login_no, submitted_at FROM exit_case WHERE id = 1')).rows[0] || {};
+  let errors = {};
+  if (submit) { errors = EX.validate(v); if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors }); }
+  let status = prev.reg_status === 'submitted' ? 'submitted' : (submit ? 'submitted' : 'draft');
+  let no = prev.reg_no || '', at = prev.submitted_at || null;
+  if (submit && !no) { const n = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n; no = 'EXIT-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0'); }
+  if (submit && !at) at = new Date();
+  // Identifiers are issued once, on the first successful submission, and never change.
+  let app = prev.app_no || '', idn = prev.id_no || '', login = prev.login_no || '';
+  if (submit && !app) { const n = (await q("SELECT nextval('exit_app_seq') AS n")).rows[0].n; const d = new Date(); app = 'APP-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(n).padStart(5, '0'); }
+  if (submit && !idn) { const n = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n; idn = 'I3-EX-' + String(n).padStart(6, '0'); }
+  if (submit && !login) login = String(crypto.randomInt(10000000, 100000000));
+  await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, reg, reg_status, reg_no, submitted_at, app_no, id_no, login_no, updated_at)
+    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,now())
+    ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb, reg_status=$9, reg_no=$10, submitted_at=$11, app_no=$12, id_no=$13, login_no=$14, updated_at=now()`,
+  [v.employee_name, v.employee_id, v.designation, v.company, dateOrNull(v.joining_date), dateOrNull(v.resignation_date), dateOrNull(v.last_working_day), JSON.stringify(v), status, no, at, app, idn, login]);
+  await audit(req, submit ? 'exit registration submitted' : 'exit registration draft saved', no);
+  res.json(await exitState());
+}));
+
+router.put('/exit/docs/:key', adminOnly, wrap(async (req, res) => {
+  const def = EX.DOCS.find((d) => d.key === req.params.key);
+  if (!def) return bad(res, 'Unknown document.', 404);
+  const b = req.body || {};
+  if (!EX.STATUSES.includes(b.status)) return bad(res, 'Choose a valid status.');
+  const checks = def.checks.map((_, n) => !!(Array.isArray(b.checks) && b.checks[n]));
+  await q(`INSERT INTO exit_docs (doc_key, status, received_on, reference, notes, checks, updated_at, updated_by)
+    VALUES ($1,$2,$3,$4,$5,$6::jsonb,now(),$7)
+    ON CONFLICT (doc_key) DO UPDATE SET status=$2, received_on=$3, reference=$4, notes=$5, checks=$6::jsonb, updated_at=now(), updated_by=$7`,
+  [def.key, b.status, dateOrNull(b.received_on), clean(b.reference, 120), clean(b.notes, 2000), JSON.stringify(checks), req.session.user.email]);
+  await audit(req, 'exit document updated', def.title + ' → ' + b.status);
+  res.json({ ok: true });
+}));
+router.put('/exit/clearance/:key', adminOnly, wrap(async (req, res) => {
+  const def = EX.CLEARANCE.find((d) => d.key === req.params.key);
+  if (!def) return bad(res, 'Unknown clearance item.', 404);
+  const b = req.body || {};
+  if (!EX.CLEARANCE_STATUS.includes(b.status)) return bad(res, 'Choose a valid status.');
+  await q(`INSERT INTO exit_clearance (item_key, status, cleared_on, remarks, updated_at, updated_by) VALUES ($1,$2,$3,$4,now(),$5)
+    ON CONFLICT (item_key) DO UPDATE SET status=$2, cleared_on=$3, remarks=$4, updated_at=now(), updated_by=$5`,
+  [def.key, b.status, b.status === 'pending' ? null : dateOrNull(b.cleared_on), clean(b.remarks, 500), req.session.user.email]);
+  await audit(req, 'clearance updated', def.title + ' → ' + b.status);
+  res.json({ ok: true });
+}));
+
+router.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Something went wrong on the server.' }); });
+module.exports = router;
