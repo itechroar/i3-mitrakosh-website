@@ -151,3 +151,15 @@ DO $$ BEGIN
     ALTER TABLE emp_file DROP CONSTRAINT emp_file_pkey; ALTER TABLE emp_file ADD PRIMARY KEY (emp_id, item_key);
   END IF;
 END $$;
+
+-- employee portal: registration link, sign-in and access state
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS invite_token TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS invite_expires TIMESTAMPTZ;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS invite_used_at TIMESTAMPTZ;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS pw_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS registered_via TEXT NOT NULL DEFAULT 'admin';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS last_portal_login TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS exit_case_invite_token_idx ON exit_case (invite_token) WHERE invite_token <> '';
+CREATE UNIQUE INDEX IF NOT EXISTS exit_case_id_no_idx ON exit_case (lower(id_no)) WHERE id_no <> '';
+CREATE SEQUENCE IF NOT EXISTS exit_emp_seq;

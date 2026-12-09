@@ -92,6 +92,16 @@ The first time the registration is submitted it is given two identifiers that ne
 
 The Exit documents tab opens on a list of employees (search by name, code or number). *Add employee* creates a new file; each employee has their own registration, registration and ID numbers, documents, clearance and employee file. Removing an employee deletes their data and attached files.
 
+### Employee portal
+
+Open an employee in *Exit documents* and use the **Employee portal** card to create a private registration link (valid 14 days, stops working once used; *Copy link* or *Email the link*). The employee opens `/portal/#/register/<token>`, fills in the registration form, chooses a password and submits. Their data is saved in the database and appears under **Exit documents > Employee registrations**, where an admin can view, edit and remove it.
+
+After submitting, the employee signs in at `/portal/` with their **ID number** and password. Their dashboard is completely read only: overview with notice countdown and receipt, their registration (PAN and UAN partly hidden), clearance status, and documents. A document appears there automatically when you mark it **Ready** or **Taken** in the Employee file tab, and the attached file becomes downloadable. Pull it back to Pending and it disappears again.
+
+Admins can **suspend** an account (the employee is signed out at once and cannot sign in), **activate** it again (the dashboard returns, still read only), **reset the password** (a one-time temporary password is shown to you), or remove the employee. For employees HR registered itself, *Create sign-in* gives them a password.
+
+Optional `.env` settings: `PORTAL_LOGIN_LIMIT` (sign-in attempts per 15 minutes per IP, default 10) and `PORTAL_INVITE_LIMIT`. Employee sessions last 2 hours and use their own cookie.
+
 ### Employee file
 
 The **Employee file** tab lists every document in an employee's file (offer letter, appointment letter, payslips, increment letters, exit documents and more) with a status of Pending, Ready, Taken or N/A, plus dates and a reference. Attach a PDF, PNG, JPG or Word file (5 MB) to any item; files are kept in `private/employee-file/`, which is not served publicly and is excluded from git. Items that are ready can be emailed (needs the SMTP lines in `.env`; otherwise use *Open in my mail app*) or printed. *Print statement* gives a one-page list of what is taken and what is left.

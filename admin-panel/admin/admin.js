@@ -507,33 +507,64 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 100);
   }
 
-  function exitList() {
+  function regLink(token) { return location.origin + '/portal/#/register/' + token; }
+  function copyText(t, label) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast((label || 'Copied')); }, function () { window.prompt('Copy this', t); }); }
+  function removeEmployee(id, name, done) {
+    confirmBox('Remove ' + (name || 'this employee') + '?', 'Their registration, documents, clearance, attached files and portal access are deleted for good.', 'Remove employee').then(function (y) { if (y) api('DELETE', '/exit/e/' + id).then(function () { toast('Employee removed'); done(); }).catch(fail); });
+  }
+  var ACC = { none: ['No portal access', ''], active: ['Active', 'ok'], suspended: ['Suspended', 'bad'] };
+  function exitList(view) {
+    view = view === 'registrations' ? 'registrations' : 'employees';
     var root = h('div', { 'class': 'xp' }), list = h('div', { 'class': 'card' }), q = h('input', { type: 'search', placeholder: 'Search name, code or number', 'aria-label': 'Search employees' }), rows = [];
     function addDialog() {
-      var nm = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Employee name' }), cd = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Employee code', placeholder: 'e.g. I3-1042' }), ds = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Designation' }), m;
-      var go = h('button', { type: 'button', onclick: function () {
-        api('POST', '/exit/employees', { employee_name: nm.value, employee_id: cd.value, designation: ds.value }).then(function (r) { m.close(); location.hash = '#/exit/' + r.id + '/registration'; }).catch(fail); } }, 'Add employee');
-      m = modal('Add employee', h('div', { 'class': 'mailform' }, h('label', null, 'Full name', nm), h('label', null, 'Employee code', cd), h('label', null, 'Designation', ds)), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), go]);
+      var nm = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Employee name' }), cd = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Employee code', placeholder: 'e.g. I3-1042' }), ds = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Designation' }), em = h('input', { type: 'email', maxlength: 200, 'aria-label': 'Personal email', placeholder: 'Optional, used to email the link' }), m;
+      var mk = function (link) { return h('button', { type: 'button', 'class': link ? '' : 'sec', onclick: function () {
+        api('POST', '/exit/employees', { employee_name: nm.value, employee_id: cd.value, designation: ds.value, email: em.value }).then(function (r) {
+          if (!link) { m.close(); location.hash = '#/exit/' + r.id + '/registration'; return; }
+          api('POST', '/exit/e/' + r.id + '/invite', {}).then(function () { m.close(); toast('Registration link created'); location.hash = '#/exit/' + r.id + '/overview'; }).catch(fail);
+        }).catch(fail); } }, link ? 'Add and create link' : 'Add and fill in myself'); };
+      m = modal('Add employee', h('div', { 'class': 'mailform' }, h('label', null, 'Full name', nm), h('label', null, 'Employee code', cd), h('label', null, 'Designation', ds), h('label', null, 'Personal email', em)), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), mk(false), mk(true)]);
     }
-    function draw() {
-      clear(list); var t = q.value.trim().toLowerCase();
-      var shown = rows.filter(function (r) { return !t || [r.name, r.code, r.registration_no, r.id_no, r.designation, r.department].join(' ').toLowerCase().indexOf(t) > -1; });
+    function reload() { api('GET', '/exit/employees').then(function (r) { rows = r; draw(); }).catch(fail); }
+    function match(r) { var t = q.value.trim().toLowerCase(); return !t || [r.name, r.code, r.registration_no, r.id_no, r.designation, r.department].join(' ').toLowerCase().indexOf(t) > -1; }
+    function accBadge(r) { var a = ACC[r.account_status] || ACC.none; return h('span', { 'class': 'regbadge ' + a[1] }, a[0]); }
+    function drawEmployees() {
+      var shown = rows.filter(match);
       if (!rows.length) { list.appendChild(h('div', { 'class': 'xempty' }, h('h3', null, 'No employees yet'), h('p', { 'class': 'sub' }, 'Add an employee to start their exit registration, document file and clearance.'), h('button', { type: 'button', onclick: addDialog }, 'Add employee'))); return; }
       if (!shown.length) { list.appendChild(h('p', { 'class': 'hint' }, 'No employee matches that search.')); return; }
       list.appendChild(h('div', { 'class': 'elist' }, shown.map(function (r) {
         var ini = (r.name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(), pct = r.file_total ? Math.round(r.file_taken * 100 / r.file_total) : 0;
-        return h('a', { 'class': 'erow', href: '#/exit/' + r.id + '/overview' }, h('span', { 'class': 'avatar' }, ini),
-          h('span', { 'class': 'et' }, h('b', null, r.name), h('small', null, [r.code, r.designation, r.department].filter(Boolean).join(' · ') || 'Details not filled in')),
+        return h('div', { 'class': 'erow', onclick: function (e) { if (!e.target.closest('button, a')) location.hash = '#/exit/' + r.id + '/overview'; } }, h('span', { 'class': 'avatar' }, ini),
+          h('span', { 'class': 'et' }, h('a', { href: '#/exit/' + r.id + '/overview' }, h('b', null, r.name)), h('small', null, [r.code, r.designation, r.department].filter(Boolean).join(' · ') || 'Details not filled in')),
           h('span', { 'class': 'en' }, h('small', null, r.registration_no ? 'Reg. ' + r.registration_no : 'Not registered'), h('small', null, r.id_no ? 'ID ' + r.id_no : '')),
           h('span', { 'class': 'ep' }, h('small', null, r.file_taken + ' of ' + r.file_total + ' documents taken · ' + r.clearance_done + ' of ' + r.clearance_total + ' cleared'), h('span', { 'class': 'pbar' }, h('i', { style: 'width:' + pct + '%' }))),
           h('span', { 'class': 'regbadge ' + (r.status === 'submitted' ? 'ok' : r.status === 'draft' ? '' : 'warn') }, r.status === 'submitted' ? 'Submitted' : r.status === 'draft' ? 'Draft' : 'Pending'),
-          r.last_working_day ? h('small', { 'class': 'el' }, 'Last day ' + dshort(r.last_working_day)) : null);
+          h('button', { type: 'button', 'class': 'danger sm', 'aria-label': 'Remove ' + r.name, onclick: function () { removeEmployee(r.id, r.name, reload); } }, 'Remove'));
       })));
     }
+    function drawRegs() {
+      var rel = rows.filter(function (r) { return (r.status === 'submitted' && r.registered_via === 'self') || r.invite || r.account_status !== 'none'; }).filter(match);
+      if (!rel.length) { list.appendChild(h('div', { 'class': 'xempty' }, h('h3', null, 'No employee registrations yet'), h('p', { 'class': 'sub' }, 'Add an employee and create a registration link. When they fill the form it shows up here with all their data.'), h('button', { type: 'button', onclick: addDialog }, 'Add employee'))); return; }
+      list.appendChild(h('div', { 'class': 'tblwrap' }, h('table', { 'class': 'rt' }, h('thead', null, h('tr', null, ['Employee', 'Numbers', 'Submitted', 'Portal access', ''].map(function (x) { return h('th', null, x); }))),
+        h('tbody', null, rel.map(function (r) {
+          var done = r.status === 'submitted', acts = [];
+          if (done) acts.push(h('a', { 'class': 'btn sm sec', href: '#/exit/' + r.id + '/registration' }, 'View or edit'));
+          if (!done && r.invite) { acts.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { copyText(regLink(r.invite.token), 'Link copied'); } }, 'Copy link')); acts.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { api('DELETE', '/exit/e/' + r.id + '/invite').then(function () { toast('Link revoked'); reload(); }).catch(fail); } }, 'Revoke')); }
+          if (r.account_status === 'active') acts.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { api('POST', '/exit/e/' + r.id + '/account', { action: 'suspend' }).then(function () { toast('Account suspended'); reload(); }).catch(fail); } }, 'Suspend'));
+          if (r.account_status === 'suspended') acts.push(h('button', { type: 'button', 'class': 'sm', onclick: function () { api('POST', '/exit/e/' + r.id + '/account', { action: 'activate' }).then(function () { toast('Account activated'); reload(); }).catch(fail); } }, 'Activate'));
+          acts.push(h('button', { type: 'button', 'class': 'danger sm', onclick: function () { removeEmployee(r.id, r.name, reload); } }, 'Remove'));
+          return h('tr', null, h('td', null, h('a', { href: '#/exit/' + r.id + '/overview' }, h('b', null, r.name)), h('small', { 'class': 'blk' }, [r.code, r.designation].filter(Boolean).join(' · '))),
+            h('td', null, r.registration_no ? [h('small', { 'class': 'blk' }, r.registration_no), h('small', { 'class': 'blk' }, r.id_no)] : h('small', { 'class': 'blk' }, 'Not yet')),
+            h('td', null, done ? [dshort(String(r.submitted_at).slice(0, 10)), h('small', { 'class': 'blk' }, r.registered_via === 'self' ? 'By the employee' : 'By HR')] : h('span', { 'class': 'regbadge warn' }, r.invite ? (r.invite.expired ? 'Link expired' : 'Waiting for employee') : 'Pending')),
+            h('td', null, accBadge(r), r.last_login ? h('small', { 'class': 'blk' }, 'Last sign-in ' + fmt(r.last_login)) : null), h('td', { 'class': 'racts' }, acts));
+        })))));
+    }
+    function draw() { clear(list); if (view === 'registrations') drawRegs(); else drawEmployees(); }
     q.addEventListener('input', draw);
+    var nTabs = h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Employees' }, [['employees', 'Employees', '#/exit'], ['registrations', 'Employee registrations', '#/exit/registrations']].map(function (t) { return h('a', { href: t[2], 'class': t[0] === view ? 'on' : '', 'aria-current': t[0] === view ? 'page' : null }, t[1]); }));
     root.appendChild(h('div', { 'class': 'xph' }, h('div', null, h('h1', null, 'Exit and clearance'), h('p', { 'class': 'sub' }, 'One file per employee: registration, documents collected and company clearance.')), h('button', { type: 'button', onclick: addDialog }, 'Add employee')));
-    root.appendChild(h('div', { 'class': 'elbar' }, q)); root.appendChild(list);
-    api('GET', '/exit/employees').then(function (r) { rows = r; draw(); }).catch(fail);
+    root.appendChild(nTabs); root.appendChild(h('div', { 'class': 'elbar' }, q)); root.appendChild(list);
+    reload();
     return root;
   }
   function exitDocs(eid, tab) {
@@ -560,7 +591,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var badge = st === 'submitted' ? h('span', { 'class': 'regbadge ok' }, xicon('M5 12.5l4.5 4.5L19 7.5', 14), d.registration.number, ' · Submitted') : st === 'draft' ? h('span', { 'class': 'regbadge' }, 'Draft registration') : h('span', { 'class': 'regbadge warn' }, 'Registration pending');
       return h('div', { 'class': 'xph noprint' },
         h('div', null, h('a', { 'class': 'back', href: '#/exit' }, '‹ All employees'), h('h1', null, d.case.employee_name || 'Exit and clearance'), h('p', { 'class': 'sub' }, d.case.employee_name ? [d.case.employee_name, d.case.designation, v.department].filter(Boolean).join(' · ') : 'Register the exit, clear company assets and collect every document.')),
-        h('div', { 'class': 'xpa' }, badge, st !== 'none' ? h('button', { 'class': 'sec', onclick: printForm }, 'Print registration form') : null));
+        h('div', { 'class': 'xpa' }, badge, st !== 'none' ? h('button', { 'class': 'sec', onclick: printForm }, 'Print registration form') : null, h('button', { 'class': 'danger', onclick: function () { removeEmployee(eid, d.case.employee_name, function () { location.hash = '#/exit'; }); } }, 'Remove employee')));
     }
     function stepper() {
       var d = data, s = stats(), lwd = d.case.last_working_day, past = lwd && dayDiff(lwd) <= 0;
@@ -676,15 +707,43 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       sh.appendChild(h('p', { 'class': 'sh-foot' }, 'Draft prepared from the exit registration. The company issues the official document; compare it with that copy.'));
       printSheet(sh);
     }
+
+    function portalCard() {
+      var P = data.portal, st = P.status, sub = data.registration.status === 'submitted', inv = P.invite, id = data.registration.numbers.id;
+      function act(action, okMsg) { api('POST', base + '/account', { action: action }).then(function (r) { var tp = r.temp_password; data = r; paint(); toast(okMsg); if (tp) tempDialog(tp); }).catch(fail); }
+      function tempDialog(pw) {
+        var m = modal('New password', h('div', null, h('p', null, 'Share this with the employee. It is shown only once.'), h('div', { 'class': 'tempbox' }, h('b', null, pw)), h('p', { 'class': 'hint' }, 'They sign in at ' + location.origin + '/portal/ with ID number ' + id + '.')),
+          [h('button', { type: 'button', 'class': 'sec', onclick: function () { copyText(pw, 'Password copied'); } }, 'Copy password'), h('button', { type: 'button', onclick: function () { m.close(); } }, 'Done')]);
+      }
+      var status = st === 'active' ? ['Portal access is on', 'ok'] : st === 'suspended' ? ['Account suspended', 'bad'] : sub ? ['No portal access', 'warn'] : inv ? [inv.expired ? 'Registration link expired' : 'Waiting for the employee', 'warn'] : ['No registration link', 'warn'];
+      var body = [];
+      if (!sub) {
+        if (inv) {
+          var url = regLink(inv.token), box = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Registration link' });
+          box.addEventListener('focus', function () { box.select(); });
+          body.push(h('p', { 'class': 'hint' }, (inv.expired ? 'This link expired on ' : 'The link works until ') + dshort(String(inv.expires_at).slice(0, 10)) + ' and stops working once the employee submits.'), h('div', { 'class': 'linkrow' }, box, h('button', { type: 'button', onclick: function () { copyText(url, 'Link copied'); } }, 'Copy link')),
+            h('div', { 'class': 'xacts', style: 'margin-top:12px' }, h('a', { 'class': 'btn sm sec', href: 'mailto:' + (data.registration.values.personal_email || '') + '?subject=' + encodeURIComponent('Exit registration - I3 Mitrakosh Infotech') + '&body=' + encodeURIComponent('Dear ' + data.case.employee_name + ',\n\nPlease fill in your exit registration using this private link:\n' + url + '\n\nThe link works until ' + dshort(String(inv.expires_at).slice(0, 10)) + '.\n\nRegards,\nHuman Resources') }, 'Email the link'),
+              h('button', { type: 'button', 'class': 'sec sm', onclick: function () { api('POST', base + '/invite', {}).then(function (r) { data = r; paint(); toast('New link created. The old one no longer works.'); }).catch(fail); } }, 'Create a new link'), h('button', { type: 'button', 'class': 'sec sm', onclick: function () { api('DELETE', base + '/invite').then(function (r) { data = r; paint(); toast('Link revoked'); }).catch(fail); } }, 'Revoke link')));
+        } else body.push(h('p', { 'class': 'hint' }, 'Create a private link for the employee to fill in their exit registration and create their sign-in. The link works for 14 days.'), h('button', { type: 'button', onclick: function () { api('POST', base + '/invite', {}).then(function (r) { data = r; paint(); toast('Registration link created'); }).catch(fail); } }, 'Create registration link'));
+      } else {
+        body.push(h('p', { 'class': 'hint' }, st === 'none' ? 'The employee has no sign-in yet. Create a password to give them access to their dashboard.' : 'The employee signs in at ' + location.origin + '/portal/ with ID number ' + id + '. Their dashboard is read only. They can see their registration, clearance and the documents you release.' + (P.last_login ? ' Last sign-in ' + fmt(P.last_login) + '.' : '')));
+        var b = [];
+        if (st === 'active') b.push(h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Suspend this account?', 'The employee will be signed out and cannot sign in until you activate it again.', 'Suspend').then(function (y) { if (y) act('suspend', 'Account suspended'); }); } }, 'Suspend account'));
+        if (st === 'suspended') b.push(h('button', { type: 'button', 'class': 'sm', onclick: function () { act('activate', 'Account activated'); } }, 'Activate account'));
+        b.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { act('reset', st === 'none' ? 'Sign-in created' : 'Password reset'); } }, st === 'none' ? 'Create sign-in' : 'Reset password'));
+        body.push(h('div', { 'class': 'xacts', style: 'margin-top:12px' }, b));
+      }
+      return h('div', { 'class': 'card portalcard noprint' }, h('div', { 'class': 'pc-h' }, h('div', null, h('h2', { style: 'border:0;padding:0;margin:0' }, 'Employee portal'), h('p', { 'class': 'sub', style: 'margin:2px 0 0' }, 'Self-registration and the employee dashboard')), h('span', { 'class': 'regbadge ' + status[1] }, status[0])), body);
+    }
     // ----- overview
     function item(l, v) { return h('div', { 'class': 'xkv' }, h('span', null, l), h('b', null, v || '—')); }
     function overview() {
       var d = data, c = d.case, v = d.registration.values, s = stats();
       if (d.registration.status === 'none') {
-        return h('div', { 'class': 'card xempty' }, h('div', { 'class': 'xe-ico' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', 30, '#14407a')),
+        return h('div', null, portalCard(), h('div', { 'class': 'card xempty' }, h('div', { 'class': 'xe-ico' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', 30, '#14407a')),
           h('h2', { style: 'border:0;padding:0;margin:0 0 6px' }, 'Start with the exit registration'),
           h('p', { 'class': 'sub', style: 'max-width:520px;margin:0 auto 18px' }, 'Fill in the registration form once. Your last working day sets every document deadline, and your PAN, UAN and bank details are shown next to the documents that need them.'),
-          h('a', { 'class': 'btn', href: '#/exit/' + eid + '/registration' }, 'Open registration form'));
+          h('a', { 'class': 'btn', href: '#/exit/' + eid + '/registration' }, 'Open registration form')));
       }
       var ini = (c.employee_name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase();
       var record = h('div', { 'class': 'card' }, h('h2', null, 'Employee record'),
@@ -694,7 +753,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var prog = h('div', { 'class': 'card xprog' }, ring(s.pct, 'overall'), h('div', { 'class': 'xstats' },
         h('div', null, h('b', null, s.reg ? 'Done' : 'Open'), h('span', null, 'registration')), h('div', null, h('b', null, s.clrDone + ' of ' + d.clearance.length), h('span', null, 'cleared')),
         h('div', null, h('b', null, s.docsDone + ' of ' + d.docs.length), h('span', null, 'documents verified')), h('div', { 'class': s.late.length ? 'warn' : '' }, h('b', null, s.late.length), h('span', null, 'overdue'))));
-      return h('div', null, banner(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
+      return h('div', null, banner(), portalCard(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
     }
     function attention(s) {
       var d = data, rows = [];
@@ -959,7 +1018,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var c = fileCounts(), total = data.file.items.length - c.na, pct = total ? Math.round(c.taken * 100 / total) : 0;
       var left = data.file.items.filter(function (x) { return x.status === 'pending'; }), wait = data.file.items.filter(function (x) { return x.status === 'ready'; });
       var tile = function (n, l, k) { return h('div', { 'class': 'ft ' + k }, h('b', null, String(n)), h('span', null, l)); };
-      var top = h('div', { 'class': 'card fsum' }, h('div', { 'class': 'fs-h' }, h('div', null, h('h2', null, 'Employee file'), h('p', { 'class': 'sub' }, 'Every document for ' + (data.case.employee_name || 'the employee') + ': what has been collected and what is still left.')),
+      var top = h('div', { 'class': 'card fsum' }, h('div', { 'class': 'fs-h' }, h('div', null, h('h2', null, 'Employee file'), h('p', { 'class': 'sub' }, 'Every document for ' + (data.case.employee_name || 'the employee') + ': what has been collected and what is still left. Marking an item Ready or Taken releases it to the employee dashboard, and an attached file becomes downloadable there.')),
           h('div', { 'class': 'fs-b noprint' }, h('button', { type: 'button', 'class': 'sec', onclick: printFileStatement }, 'Print statement'))),
         h('div', { 'class': 'ftiles' }, tile(c.taken, 'Taken by employee', 'taken'), tile(c.ready, 'Ready, not collected', 'ready'), tile(c.pending, 'Still pending', 'pending')),
         h('div', { 'class': 'pbar', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { style: 'width:' + pct + '%' })),
@@ -990,7 +1049,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     else if (route === 'users') view = users();
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
-    else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList();
+    else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList(parts[1]);
     else if (route === 'activity') view = activity();
     else if (route === 'password') view = password();
     else { route = ''; view = dashboard(); }

@@ -428,31 +428,70 @@ async function exitState(eid) {
   });
   const ef = {}; (await q('SELECT * FROM emp_file WHERE emp_id = $1', [eid])).rows.forEach((r) => { ef[r.item_key] = r; });
   const file = { groups: EX.EMPFILE_GROUPS, items: EX.EMPFILE.map((d) => { const x = ef[d.key] || {}; return { key: d.key, group: d.group, title: d.title, detail: d.detail, status: x.status || 'pending', ready_on: x.ready_on || '', taken_on: x.taken_on || '', reference: x.reference || '', notes: x.notes || '', attachment: x.stored_name ? { name: x.file_name, mime: x.mime, size: x.size } : null, sent_to: x.sent_to || '', sent_at: x.sent_at || null, updated_by: x.updated_by || '' }; }) };
-  return { id: eid, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
+  const portal = { status: c.account_status || 'none', registered_via: c.registered_via || 'admin', last_login: c.last_portal_login || null,
+    invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null, used_at: c.invite_used_at || null };
+  return { id: eid, portal, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
 router.param('eid', (req, res, next, v) => {
   if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
   q('SELECT 1 FROM exit_case WHERE id = $1', [Number(v)]).then((r) => { if (!r.rows.length) return bad(res, 'Unknown employee.', 404); req.eid = Number(v); next(); }).catch(next);
 });
 router.get('/exit/employees', adminOnly, wrap(async (req, res) => {
-  const cases = (await q('SELECT id, employee_name, employee_id, designation, last_working_day, reg_status, reg_no, id_no, reg->>\'department\' AS department FROM exit_case ORDER BY id DESC')).rows;
+  const cases = (await q('SELECT id, employee_name, employee_id, designation, last_working_day, reg_status, reg_no, id_no, reg->>\'department\' AS department, account_status, registered_via, submitted_at, invite_token, invite_expires, last_portal_login FROM exit_case ORDER BY id DESC')).rows;
   const cnt = async (sql) => { const m = {}; (await q(sql)).rows.forEach((r) => { m[r.emp_id] = Number(r.n); }); return m; };
   const taken = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'taken' GROUP BY emp_id");
   const na = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'na' GROUP BY emp_id");
   const clr = await cnt("SELECT emp_id, count(*) n FROM exit_clearance WHERE status <> 'pending' GROUP BY emp_id");
-  res.json(cases.map((c) => ({ id: c.id, name: c.employee_name, code: c.employee_id, designation: c.designation, department: c.department || '', last_working_day: c.last_working_day || '', status: c.reg_status, registration_no: c.reg_no, id_no: c.id_no,
+  res.json(cases.map((c) => ({ id: c.id, name: c.employee_name, code: c.employee_id, designation: c.designation, department: c.department || '', last_working_day: c.last_working_day || '', status: c.reg_status, registration_no: c.reg_no, id_no: c.id_no, account_status: c.account_status, registered_via: c.registered_via, submitted_at: c.submitted_at || null, last_login: c.last_portal_login || null, invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null,
     file_taken: taken[c.id] || 0, file_total: EX.EMPFILE.length - (na[c.id] || 0), clearance_done: clr[c.id] || 0, clearance_total: EX.CLEARANCE.length })));
 }));
 router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
   const b = req.body || {}, name = clean(b.employee_name, 120).trim(), code = clean(b.employee_id, 40).trim();
   if (!name) return bad(res, 'Enter the employee name.');
   if (code && (await q('SELECT 1 FROM exit_case WHERE lower(employee_id) = lower($1)', [code])).rows.length) return bad(res, 'An employee with that code already exists.');
-  const id = (await q('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM exit_case')).rows[0].n;
-  await q('INSERT INTO exit_case (id, employee_name, employee_id, designation, company) VALUES ($1,$2,$3,$4,$5)', [id, name, code, clean(b.designation, 120), clean(b.company, 160) || 'I3 Mitrakosh Infotech Private Limited']);
+  await q("SELECT setval('exit_emp_seq', GREATEST((SELECT COALESCE(MAX(id), 0) FROM exit_case), (SELECT last_value FROM exit_emp_seq)))");
+  const id = Number((await q("SELECT nextval('exit_emp_seq') AS n")).rows[0].n); // never reused after a removal
+  const em = clean(b.email, 200).trim(), pre = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em) ? { personal_email: em } : {};
+  await q('INSERT INTO exit_case (id, employee_name, employee_id, designation, company, reg) VALUES ($1,$2,$3,$4,$5,$6::jsonb)', [id, name, code, clean(b.designation, 120), clean(b.company, 160) || 'I3 Mitrakosh Infotech Private Limited', JSON.stringify(pre)]);
   await audit(req, 'employee added', name);
   res.json({ id });
 }));
+const dropSessions = (id) => q("DELETE FROM session WHERE (sess::jsonb)->>'empId' = $1", [String(id)]).catch(() => {});
+router.post('/exit/e/:eid/invite', adminOnly, wrap(async (req, res) => {
+  const c = (await q('SELECT reg_status, account_status FROM exit_case WHERE id = $1', [req.eid])).rows[0];
+  if (c.reg_status === 'submitted') return bad(res, 'This employee has already registered.');
+  const days = Math.min(Math.max(parseInt((req.body || {}).days, 10) || 14, 1), 60);
+  const token = crypto.randomBytes(24).toString('base64url');
+  await q("UPDATE exit_case SET invite_token = $1, invite_expires = now() + ($2 || ' days')::interval, invite_used_at = NULL, updated_at = now() WHERE id = $3", [token, String(days), req.eid]);
+  await audit(req, 'registration link created', 'employee ' + req.eid);
+  res.json(await exitState(req.eid));
+}));
+router.delete('/exit/e/:eid/invite', adminOnly, wrap(async (req, res) => {
+  await q("UPDATE exit_case SET invite_token = '', invite_expires = NULL WHERE id = $1", [req.eid]);
+  await audit(req, 'registration link revoked', 'employee ' + req.eid);
+  res.json(await exitState(req.eid));
+}));
+router.post('/exit/e/:eid/account', adminOnly, wrap(async (req, res) => {
+  const act = (req.body || {}).action, c = (await q('SELECT reg_status, account_status FROM exit_case WHERE id = $1', [req.eid])).rows[0];
+  let password;
+  if (act === 'suspend') {
+    if (c.account_status !== 'active') return bad(res, 'Only an active account can be suspended.');
+    await q("UPDATE exit_case SET account_status = 'suspended' WHERE id = $1", [req.eid]); await dropSessions(req.eid);
+  } else if (act === 'activate') {
+    if (c.account_status !== 'suspended') return bad(res, 'Only a suspended account can be activated.');
+    await q("UPDATE exit_case SET account_status = 'active' WHERE id = $1", [req.eid]);
+  } else if (act === 'reset') {
+    if (c.reg_status !== 'submitted') return bad(res, 'The registration must be submitted first. The employee needs an ID number to sign in.');
+    const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    do { password = Array.from({ length: 12 }, () => AB[crypto.randomInt(AB.length)]).join(''); } while (!/[A-Za-z]/.test(password) || !/\d/.test(password));
+    await q("UPDATE exit_case SET pw_hash = $1, account_status = CASE WHEN account_status = 'none' THEN 'active' ELSE account_status END WHERE id = $2", [await bcrypt.hash(password, 10), req.eid]);
+    await dropSessions(req.eid);
+  } else return bad(res, 'Choose suspend, activate or reset.');
+  await audit(req, 'employee account ' + act, 'employee ' + req.eid);
+  res.json({ ...(await exitState(req.eid)), ...(password ? { temp_password: password } : {}) });
+}));
 router.delete('/exit/e/:eid', adminOnly, wrap(async (req, res) => {
+  await dropSessions(req.eid);
   (await q('SELECT stored_name FROM emp_file WHERE emp_id = $1 AND stored_name <> \'\'', [req.eid])).rows.forEach((r) => fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {}));
   for (const t of ['emp_file', 'exit_docs', 'exit_clearance']) await q('DELETE FROM ' + t + ' WHERE emp_id = $1', [req.eid]);
   await q('DELETE FROM exit_case WHERE id = $1', [req.eid]);

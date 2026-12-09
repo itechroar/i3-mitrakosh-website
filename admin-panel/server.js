@@ -35,6 +35,15 @@ const sessionMw = session({
 app.get(/^\/admin$/, (req, res) => res.redirect('/admin/'));
 app.use('/admin', csp(ADMIN_CSP), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, express.static(path.join(__dirname, 'admin'), { index: 'index.html' }));
 app.use('/api/admin', csp(ADMIN_CSP), express.json({ limit: '1mb' }), sessionMw, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, require('./src/admin'));
+// Employee portal (registration by link, sign-in, read-only dashboard)
+const portalSession = session({
+  store: new PgStore({ pool, createTableIfMissing: true }),
+  name: 'i3emp', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 2 * 60 * 60 * 1000 },
+});
+app.get(/^\/portal$/, (req, res) => res.redirect('/portal/'));
+app.use('/portal', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'portal'), { index: 'index.html' }));
+app.use('/api/portal', csp(ADMIN_CSP), express.json({ limit: '80kb' }), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, portalSession, require('./src/portal'));
 app.use('/api/submit', express.json({ limit: '30kb' }), require('./src/public'));
 app.get('/api/challenge', ...require('./src/public').challengeRoute);
 
@@ -51,7 +60,7 @@ app.get(['/', '/:name'], async (req, res, next) => {
   if (!(await content.pageExists(name))) return next();
   res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(await content.page(name));
 });
-app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
 app.get('/sitemap.xml', async (req, res) => {
   const { files, custom } = await content.pageList();
   const base = `${req.protocol}://${req.get('host')}`;
