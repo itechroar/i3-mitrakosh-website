@@ -440,10 +440,11 @@ router.get('/exit/employees', adminOnly, wrap(async (req, res) => {
   const cases = (await q('SELECT id, employee_name, employee_id, designation, last_working_day, reg_status, reg_no, id_no, reg->>\'department\' AS department, account_status, registered_via, submitted_at, invite_token, invite_expires, last_portal_login FROM exit_case ORDER BY id DESC')).rows;
   const cnt = async (sql) => { const m = {}; (await q(sql)).rows.forEach((r) => { m[r.emp_id] = Number(r.n); }); return m; };
   const taken = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'taken' GROUP BY emp_id");
+  const rdy = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'ready' GROUP BY emp_id");
   const na = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'na' GROUP BY emp_id");
   const clr = await cnt("SELECT emp_id, count(*) n FROM exit_clearance WHERE status <> 'pending' GROUP BY emp_id");
   res.json(cases.map((c) => ({ id: c.id, name: c.employee_name, code: c.employee_id, designation: c.designation, department: c.department || '', last_working_day: c.last_working_day || '', status: c.reg_status, registration_no: c.reg_no, id_no: c.id_no, account_status: c.account_status, registered_via: c.registered_via, submitted_at: c.submitted_at || null, last_login: c.last_portal_login || null, invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null,
-    file_taken: taken[c.id] || 0, file_total: EX.EMPFILE.length - (na[c.id] || 0), clearance_done: clr[c.id] || 0, clearance_total: EX.CLEARANCE.length })));
+    file_taken: taken[c.id] || 0, file_ready: rdy[c.id] || 0, file_total: EX.EMPFILE.length - (na[c.id] || 0), clearance_done: clr[c.id] || 0, clearance_total: EX.CLEARANCE.length })));
 }));
 router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
   const b = req.body || {}, name = clean(b.employee_name, 120).trim(), code = clean(b.employee_id, 40).trim();

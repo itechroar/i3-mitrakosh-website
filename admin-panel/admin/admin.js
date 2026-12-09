@@ -88,13 +88,15 @@
   // ---------- shell
   var ICO = { exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
   function icon(d, size) { var w = document.createElement('span'); w.style.display = 'inline-flex'; w.innerHTML = '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; return w.firstChild; }
-  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['pages', 'Pages'], ['company', 'Company details'], ['exit', 'Exit documents', 1], ['media', 'Images'], ['design', 'Design', 1], ['users', 'Users', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
+  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['users', 'Users', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
   function shell(route, content) {
     var nav = h('nav', { 'aria-label': 'Admin' });
     NAV.forEach(function (n) {
       if (n[2] && state.user.role !== 'admin') return;
+      if (n[0] === '#') { nav.appendChild(h('div', { 'class': 'navh' }, n[1])); return; }
       var a = h('a', { href: '#/' + n[0], 'class': route === n[0] ? 'on' : '' }, icon(ICO[n[0]]), h('span', null, n[1]));
       if (n[0] === 'inbox' && state.newCount) a.appendChild(h('span', { 'class': 'badge' }, state.newCount));
+      if (n[0] === 'exit' && state.exitAttn) a.appendChild(h('span', { 'class': 'badge' }, state.exitAttn));
       nav.appendChild(a);
     });
     return h('div', { 'class': 'shell' },
@@ -122,12 +124,44 @@
         h('tbody', null, s.recent.map(function (r) { return h('tr', { 'class': 'click', onclick: function () { location.hash = '#/inbox'; } }, h('td', null, fmt(r.created_at)), h('td', null, r.name || r.email || 'Unknown'), h('td', null, r.kind), h('td', null, h('span', { 'class': 'tag ' + r.status }, STATUS[r.status]))); }))));
       box.appendChild(c);
       refreshNav();
+      if (state.user.role === 'admin') {
+        var slot = h('div'); box.insertBefore(slot, box.children[3] || null);
+        api('GET', '/exit/employees').then(function (rows) { slot.appendChild(exitWidget(rows)); refreshNav(); }).catch(function () {});
+        var act = h('div', { 'class': 'card' }, h('h2', null, 'Recent activity', h('a', { href: '#/activity', 'class': 'seeall' }, 'See all')));
+        box.appendChild(act);
+        api('GET', '/activity').then(function (rows) { act.appendChild(h('div', { 'class': 'feed' }, rows.slice(0, 6).map(feedRow))); }).catch(function () {});
+      }
     }).catch(fail);
     return box;
   }
+  function exitWidget(rows) {
+    var sub = rows.filter(function (r) { return r.status === 'submitted'; }), waiting = rows.filter(function (r) { return r.invite && r.status !== 'submitted' && !r.invite.expired; }), exp = rows.filter(function (r) { return r.invite && r.status !== 'submitted' && r.invite.expired; });
+    var susp = rows.filter(function (r) { return r.account_status === 'suspended'; }), ready = rows.reduce(function (a, r) { return a + (r.file_ready || 0); }, 0), open = rows.reduce(function (a, r) { return a + (r.clearance_total - r.clearance_done); }, 0);
+    var att = [];
+    rows.forEach(function (r) {
+      if (r.last_working_day && r.clearance_done < r.clearance_total) { var dd = dayDiff(r.last_working_day); if (dd <= 14) att.push([dd, r.id, r.name, dd < 0 ? 'Last day passed ' + plural(-dd, 'day') + ' ago' : dd === 0 ? 'Leaves today' : 'Leaves in ' + plural(dd, 'day'), (r.clearance_total - r.clearance_done) + ' clearance items open', dd < 0 ? 'bad' : dd <= 3 ? 'warn' : '']); }
+      if (r.file_ready) att.push([30, r.id, r.name, r.file_ready + ' document' + (r.file_ready === 1 ? '' : 's') + ' ready, not collected', 'Waiting for the employee to collect', 'ok']);
+    });
+    exp.forEach(function (r) { att.push([20, r.id, r.name, 'Registration link expired', 'Create a new link to let them register', 'warn']); });
+    att.sort(function (a, b) { return a[0] - b[0]; }); state.exitAttn = att.length;
+    var tile = function (n, l, href) { return h('a', { 'class': 'mini', href: href }, h('b', null, String(n)), h('span', null, l)); };
+    var card = h('div', { 'class': 'card' }, h('h2', null, 'Exit and clearance', h('a', { href: '#/exit', 'class': 'seeall' }, 'Open')),
+      h('div', { 'class': 'minis' }, tile(rows.length, 'Employees', '#/exit'), tile(waiting.length, 'Waiting to register', '#/exit/registrations'), tile(sub.length, 'Registered', '#/exit/registrations'), tile(open, 'Clearance items open', '#/exit'), tile(ready, 'Documents to collect', '#/exit'), tile(susp.length, 'Suspended accounts', '#/exit/registrations')));
+    if (!rows.length) card.appendChild(h('p', { 'class': 'hint' }, 'No employees yet. Add one to start an exit file and send a registration link.'));
+    else if (!att.length) card.appendChild(h('p', { 'class': 'hint' }, 'Nothing needs attention right now.'));
+    else card.appendChild(h('div', { 'class': 'attn' }, att.slice(0, 6).map(function (a) { return h('a', { 'class': 'attn-r ' + a[5], href: '#/exit/' + a[1] + '/overview' }, h('span', { 'class': 'ad' }), h('span', { 'class': 'at' }, h('b', null, a[2]), h('small', null, a[3] + ' · ' + a[4])), h('span', { 'class': 'ag' }, 'Open')); })));
+    return card;
+  }
+  var FEED = [[/^login/, 'in', 'Signed in'], [/^logout/, 'out', 'Signed out'], [/removed|deleted|revoked|suspend/, 'bad', null], [/added|created|self-registered|activate|attached/, 'ok', null]];
+  function feedRow(r) {
+    var kind = 'info'; FEED.forEach(function (f) { if (kind === 'info' && f[0].test(r.action)) kind = f[1]; });
+    var text = r.action.charAt(0).toUpperCase() + r.action.slice(1) + (r.detail ? ': ' + r.detail : '');
+    return h('div', { 'class': 'feed-r' }, h('span', { 'class': 'fd ' + kind }), h('div', null, h('b', null, text), h('small', null, (r.user_email || 'System') + ' · ' + fmt(r.created_at))));
+  }
   var SI = { 'New requests': 'inbox', 'All requests': 'inbox', 'Edited texts': 'pages', 'Added sections': 'design', 'Images': 'media' };
   function stat(n, label, href) { var i = icon(ICO[SI[label]] || ICO.pages, 22); i.style.stroke = '#14407a'; return h('a', { 'class': 'stat', href: href }, h('span', { 'class': 'ico' }, i), h('b', null, n), h('span', null, label)); }
-  function refreshNav() { var b = document.querySelector('.side nav a[href="#/inbox"]'); if (!b) return; var old = b.querySelector('.badge'); if (old) old.remove(); if (state.newCount) b.appendChild(h('span', { 'class': 'badge' }, state.newCount)); }
+  function refreshNav() { var ex = document.querySelector('.side nav a[href="#/exit"]'); if (ex) { var o = ex.querySelector('.badge'); if (o) o.remove(); if (state.exitAttn) ex.appendChild(h('span', { 'class': 'badge' }, state.exitAttn)); }
+    var b = document.querySelector('.side nav a[href="#/inbox"]'); if (!b) return; var old = b.querySelector('.badge'); if (old) old.remove(); if (state.newCount) b.appendChild(h('span', { 'class': 'badge' }, state.newCount)); }
 
   // ---------- inbox
   function inbox() {
@@ -454,8 +488,10 @@
   function activity() {
     var c = h('div', { 'class': 'card' });
     api('GET', '/activity').then(function (rows) {
-      c.appendChild(h('table', null, h('thead', null, h('tr', null, ['When', 'Who', 'What'].map(function (x) { return h('th', null, x); }))),
-        h('tbody', null, rows.map(function (r) { return h('tr', null, h('td', null, fmt(r.created_at)), h('td', null, r.user_email || 'System'), h('td', null, r.action + (r.detail ? ': ' + r.detail : ''))); }))));
+      var last = '';
+      var feed = h('div', { 'class': 'feed' });
+      rows.forEach(function (r) { var day = new Date(r.created_at).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); if (day !== last) { feed.appendChild(h('h3', { 'class': 'feed-day' }, day)); last = day; } feed.appendChild(feedRow(r)); });
+      c.appendChild(feed);
     }).catch(fail);
     return h('div', null, h('h1', null, 'Activity'), h('p', { 'class': 'sub' }, 'The last 200 changes made in the admin.'), c);
   }
