@@ -45,7 +45,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
 
   // ---------- sign in
   function loginView(note) {
-    var id = h('input', { type: 'text', autocomplete: 'username', required: true, placeholder: 'I3-EX-001001', 'aria-label': 'ID number', spellcheck: 'false' });
+    var id = h('input', { type: 'text', autocomplete: 'username', required: true, placeholder: 'I3-EMP-001001', 'aria-label': 'ID number', spellcheck: 'false' });
     var pw = h('input', { type: 'password', autocomplete: 'current-password', required: true, 'aria-label': 'Password' });
     var err = h('div', { 'class': 'perr', role: 'alert', hidden: true });
     var eye = h('button', { type: 'button', 'class': 'eye', 'aria-label': 'Show password', onclick: function () { var on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; eye.textContent = on ? 'Hide' : 'Show'; eye.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); } }, 'Show');
@@ -130,7 +130,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function done(r) {
       clear(root);
       root.appendChild(h('div', { 'class': 'pdone' }, h('div', { 'class': 'big' }, xicon(CHECK, 32)), h('h1', null, 'Registration complete'), h('p', { 'class': 'sub' }, 'HR has received your details. Keep these numbers. Sign in with your ID number and the password you just chose.'),
-        h('div', { 'class': 'pids' }, h('div', null, h('span', null, 'Registration number'), h('b', null, r.registration_no)), h('div', null, h('span', null, 'ID number (use to sign in)'), h('b', null, r.id_no))),
+        h('div', { 'class': 'pids' }, h('div', null, h('span', null, 'Application / Registration number'), h('b', null, r.registration_no)), h('div', null, h('span', null, 'ID number (use to sign in)'), h('b', null, r.id_no))),
         h('div', { 'class': 'xbtns', style: 'justify-content:center' }, h('button', { 'class': 'sec noprint', onclick: printPage }, 'Print'), h('a', { 'class': 'btn', href: '#/login' }, 'Go to sign in'))));
     }
     return root;
@@ -192,7 +192,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function overview(s) {
       var n = d.numbers, c = d.case, pct = s.total ? Math.round(s.taken * 100 / s.total) : 0;
       var ticket = h('div', { 'class': 'ticket' }, h('div', { 'class': 'tk-main' }, h('div', { 'class': 'tk-top' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, 'Exit registration receipt'), h('span', null, c.company)), h('span', { 'class': 'tk-ok' }, xicon(CHECK, 14), 'Received')),
-          h('div', { 'class': 'tk-grid' }, [['Employee', c.name], ['Employee code', c.code], ['Designation', c.designation], ['Last working day', dshort(c.last_working_day)], ['Registration number', n.registration], ['ID number', n.id], ['Joined', dshort(c.joining_date)], ['Service', d.tenure ? d.tenure.text : '—']].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); })),
+          h('div', { 'class': 'tk-grid' }, [['Employee', c.name], ['Employee code', c.code], ['Designation', c.designation], ['Last working day', dshort(c.last_working_day)], ['Application / Registration number', n.registration], ['ID number', n.id], ['Joined', dshort(c.joining_date)], ['Service', d.tenure ? d.tenure.text : '—']].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); })),
           h('p', { 'class': 'tk-foot' }, 'Submitted on ' + dshort(d.submitted_at) + '.')),
         h('div', { 'class': 'tk-stub' }, barcodeSvg(n.registration, 64), h('button', { 'class': 'sec sm noprint', onclick: printPage }, 'Print receipt')));
       var ready = d.items.filter(function (x) { return x.download; });
@@ -202,7 +202,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       return h('div', null, banner(), stepper(s), h('div', { 'class': 'xgrid2' }, nextUp(s), steps), ticket, help());
     }
     function registration() {
-      var out = h('div', null, h('div', { 'class': 'banner ok' }, xicon(CHECK, 18), h('div', null, h('b', null, 'Registration ' + d.numbers.registration), h('span', null, 'Submitted ' + dshort(d.submitted_at) + '. PAN and UAN are partly hidden here for your safety.'))));
+      var out = h('div', null, h('div', { 'class': 'banner ok' }, xicon(CHECK, 18), h('div', null, h('b', null, 'Application ' + d.numbers.registration), h('span', null, 'Submitted ' + dshort(d.submitted_at) + '. PAN and UAN are partly hidden here for your safety.'))));
       d.form.forEach(function (sec, si) {
         var rows = sec.fields.filter(function (f) { return f.type !== 'checkbox'; }).map(function (f) { var v = d.values[f.key]; v = Array.isArray(v) ? v.join(', ') : v; return h('div', { 'class': f.full ? 'full' : '', style: f.full ? 'grid-column:1/-1' : null }, h('span', null, f.label), h('b', null, v === '' || v == null ? '—' : String(v))); });
         out.appendChild(h('section', { 'class': 'card fsec' }, h('div', { 'class': 'fhead' }, h('span', { 'class': 'fno' }, String.fromCharCode(65 + si)), h('div', null, h('h2', null, sec.title), h('p', null, sec.desc))), h('div', { 'class': 'pkv' }, rows)));

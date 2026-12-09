@@ -519,11 +519,11 @@ router.put('/exit/e/:eid/registration', adminOnly, wrap(async (req, res) => {
   if (submit) { errors = EX.validate(v); if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors }); }
   let status = prev.reg_status === 'submitted' ? 'submitted' : (submit ? 'submitted' : 'draft');
   let no = prev.reg_no || '', at = prev.submitted_at || null;
-  if (submit && !no) { const n = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n; no = 'EXIT-' + new Date().getFullYear() + '-' + String(n).padStart(4, '0'); }
+  if (submit && !no) { const n = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n; no = EX.fmtReg(n); }
   if (submit && !at) at = new Date();
   // Identifiers are issued once, on the first successful submission, and never change.
   let idn = prev.id_no || '';
-  if (submit && !idn) { const n = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n; idn = 'I3-EX-' + String(n).padStart(6, '0'); }
+  if (submit && !idn) { const n = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n; idn = EX.fmtId(n); }
   await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, reg, reg_status, reg_no, submitted_at, id_no, updated_at)
     VALUES (${req.eid},$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,now())
     ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb, reg_status=$9, reg_no=$10, submitted_at=$11, id_no=$12, updated_at=now()`,

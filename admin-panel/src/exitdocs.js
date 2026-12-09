@@ -191,4 +191,6 @@ const EMPFILE = [
   ...DOCS.map((d) => ({ key: d.key, group: DURING.includes(d.key) ? 'during' : 'exit', title: d.title, detail: d.purpose })),
 ];
 const EMPFILE_STATUS = ['pending', 'ready', 'taken', 'na'];
-module.exports = { EMPFILE, EMPFILE_GROUPS, EMPFILE_STATUS, ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };
+const fmtReg = (n) => 'I3-APP-' + new Date().getFullYear() + '-' + String(n).padStart(6, '0');
+const fmtId = (n) => 'I3-EMP-' + String(n).padStart(6, '0');
+module.exports = { fmtReg, fmtId, EMPFILE, EMPFILE_GROUPS, EMPFILE_STATUS, ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };

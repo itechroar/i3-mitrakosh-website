@@ -227,9 +227,9 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   ok('bad PAN, UAN, mobile, IFSC and signature refused', r.status === 422 && r.json.errors.pan && r.json.errors.uan && r.json.errors.personal_mobile && r.json.errors.ifsc && r.json.errors.signed_name);
   r = await call('PUT', '/api/admin/exit/e/1/registration', { values: { ...reg, employee_name: 'Asha Rao', pan: 'ABCDE1234F' }, submit: false }, 'a'); ok('draft saves', r.status === 200 && r.json.registration.status === 'draft' && r.json.registration.number === '');
   r = await call('PUT', '/api/admin/exit/e/1/registration', { values: reg, submit: true }, 'a');
-  ok('valid registration submitted with number', r.status === 200 && r.json.registration.status === 'submitted' && /^EXIT-\d{4}-\d{4}$/.test(r.json.registration.number), JSON.stringify(r.json.error));
+  ok('valid registration submitted with number', r.status === 200 && r.json.registration.status === 'submitted' && /^I3-APP-\d{4}-\d{6}$/.test(r.json.registration.number), JSON.stringify(r.json.error));
   const num = r.json.registration.number;
-  ok('two identifiers issued with the right formats', /^EXIT-\d{4}-\d{4}$/.test(r.json.registration.numbers.registration) && /^I3-EX-\d{6}$/.test(r.json.registration.numbers.id) && Object.keys(r.json.registration.numbers).length === 2, JSON.stringify(r.json.registration.numbers));
+  ok('two identifiers issued with the right formats', /^I3-APP-\d{4}-\d{6}$/.test(r.json.registration.numbers.registration) && /^I3-EMP-\d{6}$/.test(r.json.registration.numbers.id) && Object.keys(r.json.registration.numbers).length === 2, JSON.stringify(r.json.registration.numbers));
   const ids1 = JSON.stringify(r.json.registration.numbers);
   ok('unknown asset option dropped', r.json.registration.values.assets_held.join() === 'Laptop,ID card');
   ok('clearance knows which assets are held', r.json.clearance.find((x) => x.key === 'laptop').held === true && r.json.clearance.find((x) => x.key === 'peripherals').held === false && r.json.clearance.find((x) => x.key === 'kt-signoff').held === null);
@@ -299,7 +299,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg }, password: 'LongPassw0rd!', confirm: 'Different1234' }, 'emp'); ok('password mismatch refused', r.status === 422 && !!r.json.errors.confirm);
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma', pan: 'bad' }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); ok('invalid data refused with field errors', r.status === 422 && !!r.json.errors.pan);
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma', employee_name: 'Someone Else', employee_id: 'HACK-1' }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); const sub = r.json;
-  ok('employee registration submitted, numbers issued', r.status === 200 && /^EXIT-\d{4}-\d{4}$/.test(sub.registration_no) && /^I3-EX-\d{6}$/.test(sub.id_no), r.text.slice(0, 120));
+  ok('employee registration submitted, numbers issued', r.status === 200 && /^I3-APP-\d{4}-\d{6}$/.test(sub.registration_no) && /^I3-EMP-\d{6}$/.test(sub.id_no), r.text.slice(0, 120));
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); ok('link cannot be reused', r.status === 410);
   r = await call('GET', '/api/admin/exit/e/' + e3, null, 'a'); ok('admin sees the self-registration with full data', r.json.registration.status === 'submitted' && r.json.registration.numbers.id === sub.id_no && r.json.portal.status === 'active' && r.json.portal.registered_via === 'self' && r.json.registration.values.pan === 'ABCDE1234F' && r.json.case.employee_name === 'Neha Verma' && r.json.case.employee_id === 'I3-3001');
   r = await call('POST', '/api/admin/exit/e/' + e3 + '/invite', {}, 'a'); ok('no link for an employee who already registered', r.status === 400);

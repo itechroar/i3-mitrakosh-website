@@ -68,7 +68,7 @@ router.post('/invite/:token/submit', inviteLimit, wrap(async (req, res) => {
   else if ((req.body || {}).password !== (req.body || {}).confirm) errors.confirm = 'The two passwords do not match.';
   if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors });
   const nr = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n, ni = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n;
-  const no = 'EXIT-' + new Date().getFullYear() + '-' + String(nr).padStart(4, '0'), idn = 'I3-EX-' + String(ni).padStart(6, '0');
+  const no = EX.fmtReg(nr), idn = EX.fmtId(ni);
   const hash = await bcrypt.hash(req.body.password, 10);
   const upd = await q(`UPDATE exit_case SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb,
       reg_status='submitted', reg_no=$9, id_no=$10, submitted_at=now(), pw_hash=$11, account_status='active', registered_via='self', invite_token='', invite_used_at=now(), updated_at=now()

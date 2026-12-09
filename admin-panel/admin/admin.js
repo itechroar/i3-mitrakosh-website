@@ -536,7 +536,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
         var ini = (r.name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(), pct = r.file_total ? Math.round(r.file_taken * 100 / r.file_total) : 0;
         return h('div', { 'class': 'erow', onclick: function (e) { if (!e.target.closest('button, a')) location.hash = '#/exit/' + r.id + '/overview'; } }, h('span', { 'class': 'avatar' }, ini),
           h('span', { 'class': 'et' }, h('a', { href: '#/exit/' + r.id + '/overview' }, h('b', null, r.name)), h('small', null, [r.code, r.designation, r.department].filter(Boolean).join(' · ') || 'Details not filled in')),
-          h('span', { 'class': 'en' }, h('small', null, r.registration_no ? 'Reg. ' + r.registration_no : 'Not registered'), h('small', null, r.id_no ? 'ID ' + r.id_no : '')),
+          h('span', { 'class': 'en' }, h('small', null, r.registration_no ? 'App. no. ' + r.registration_no : 'Not registered'), h('small', null, r.id_no ? 'ID ' + r.id_no : '')),
           h('span', { 'class': 'ep' }, h('small', null, r.file_taken + ' of ' + r.file_total + ' documents taken · ' + r.clearance_done + ' of ' + r.clearance_total + ' cleared'), h('span', { 'class': 'pbar' }, h('i', { style: 'width:' + pct + '%' }))),
           h('span', { 'class': 'regbadge ' + (r.status === 'submitted' ? 'ok' : r.status === 'draft' ? '' : 'warn') }, r.status === 'submitted' ? 'Submitted' : r.status === 'draft' ? 'Draft' : 'Pending'),
           h('button', { type: 'button', 'class': 'danger sm', 'aria-label': 'Remove ' + r.name, onclick: function () { removeEmployee(r.id, r.name, reload); } }, 'Remove'));
@@ -614,7 +614,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
 
     function idTiles(compact) {
-      var n = data.registration.numbers || {}, items = [['Registration number', n.registration], ['ID number', n.id]];
+      var n = data.registration.numbers || {}, items = [['Application / Registration number', n.registration], ['ID number', n.id]];
       if (!n.registration) return null;
       return h('div', { 'class': 'idtiles' + (compact ? ' compact' : '') }, items.map(function (x) {
         var b = h('button', { type: 'button', 'class': 'copy sec sm', 'aria-label': 'Copy ' + x[0], onclick: function () { var t = x[1]; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(x[0] + ' copied'); }, function () { toast(x[1]); }); } }, 'Copy');
@@ -638,7 +638,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function receiptContent(n) {
       var d = data, c = d.case;
       return h('div', { 'class': 'tk-grid' }, [['Employee', c.employee_name], ['Employee code', c.employee_id], ['Designation', c.designation], ['Last working day', c.last_working_day ? dshort(c.last_working_day) : '—'],
-        ['Registration number', n.registration], ['ID number', n.id]].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); }));
+        ['Application / Registration number', n.registration], ['ID number', n.id]].map(function (x) { return h('div', null, h('span', null, x[0]), h('b', null, x[1] || '—')); }));
     }
     function receipt() {
       var d = data, n = d.registration.numbers, at = d.registration.submitted_at ? dshort(String(d.registration.submitted_at).slice(0, 10)) : '';
@@ -843,7 +843,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       sheet.appendChild(h('div', { 'class': 'sh-head' }, h('div', { 'class': 'sh-logo' }, 'I3'), h('div', null, h('b', null, c.company || 'I3 Mitrakosh Infotech Private Limited'), h('span', null, 'Human Resources')), h('div', { 'class': 'sh-no' }, h('b', null, d.registration.number || 'Draft'), h('span', null, d.registration.submitted_at ? 'Submitted ' + dshort(String(d.registration.submitted_at).slice(0, 10)) : 'Not submitted'))));
       var nn = d.registration.numbers || {};
       if (nn.registration) sheet.appendChild(h('div', { 'class': 'sh-bc right' }, barcodeSvg(nn.registration, 44)));
-      if (nn.registration) sheet.appendChild(h('table', { 'class': 'sh-ids' }, h('tr', null, [['Registration no.', nn.registration], ['ID no.', nn.id]].map(function (x) { return h('td', null, h('small', null, x[0]), h('b', null, x[1])); }))));
+      if (nn.registration) sheet.appendChild(h('table', { 'class': 'sh-ids' }, h('tr', null, [['Application / Registration no.', nn.registration], ['ID no.', nn.id]].map(function (x) { return h('td', null, h('small', null, x[0]), h('b', null, x[1])); }))));
       sheet.appendChild(h('h2', { 'class': 'sh-title' }, 'Employee Exit Registration Form'));
       d.form.filter(function (s) { return s.id !== 'declaration'; }).forEach(function (s) { sheet.appendChild(tbl(s)); });
       var decl = d.form.filter(function (s) { return s.id === 'declaration'; })[0];
