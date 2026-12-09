@@ -267,6 +267,15 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('PUT', '/api/admin/exit/e/1/file/offer-letter', { status: 'taken' }, 'e'); ok('editors cannot change the employee file', r.status === 403);
   r = await call('DELETE', '/api/admin/exit/e/1/file/offer-letter/attachment', null, 'a'); ok('attachment removed', r.status === 200 && !r.json.file.items.find((i) => i.key === 'offer-letter').attachment);
 
+  console.log('Extra registration fields');
+  r = await call('PUT', '/api/admin/exit/e/1/registration', { values: { ...reg, alternate_mobile: '123', nps_pran: '12ab', linkedin_url: 'not a link', new_join_date: '2010-01-01' }, submit: true }, 'a');
+  ok('new fields are validated', r.status === 422 && !!r.json.errors.alternate_mobile && !!r.json.errors.nps_pran && !!r.json.errors.linkedin_url && !!r.json.errors.new_join_date);
+  r = await call('PUT', '/api/admin/exit/e/1/registration', { values: { ...reg, alternate_mobile: reg.personal_mobile }, submit: true }, 'a'); ok('alternate mobile must differ', r.status === 422 && !!r.json.errors.alternate_mobile);
+  r = await call('PUT', '/api/admin/exit/e/1/registration', { values: { ...reg, alternate_mobile: '9812345678', nps_pran: '123456789012', marital_status: 'Married', pf_option: 'Transfer to new employer', repos_transferred: 'Yes', nominee_name: 'Ravi Rao', github_username: 'asha-rao', decl_no_data: true, shift: 'Hacker' }, submit: true }, 'a');
+  ok('optional fields save', r.status === 200 && r.json.registration.values.alternate_mobile === '9812345678' && r.json.registration.values.marital_status === 'Married' && r.json.registration.values.nominee_name === 'Ravi Rao' && r.json.registration.values.decl_no_data === true);
+  ok('bad select option is dropped', r.json.registration.values.shift === '');
+  ok('form lists the extra fields', r.json.form.flatMap((x) => x.fields).length > 100 && r.json.form.flatMap((x) => x.fields).filter((f) => f.required).length === 38);
+
   console.log('Several employees');
   r = await call('POST', '/api/admin/exit/employees', { employee_name: 'Karan Mehta', employee_id: 'I3-2001', designation: 'QA Engineer' }, 'a'); const e2 = r.json && r.json.id; ok('second employee added', r.status === 200 && e2 > 1, r.text.slice(0, 80));
   r = await call('POST', '/api/admin/exit/employees', { employee_name: 'Dup', employee_id: 'i3-2001' }, 'a'); ok('duplicate employee code refused', r.status === 400);

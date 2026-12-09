@@ -70,7 +70,10 @@ const SECTIONS = [
     F('gender', 'Gender', 'select', { required: true, options: ['Female', 'Male', 'Other', 'Prefer not to say'] }), F('father_name', "Father's or spouse's name", 'text', { max: 120 }),
     F('blood_group', 'Blood group', 'select', { options: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] }),
     F('emergency_contact_name', 'Emergency contact name', 'text', { required: true, max: 120 }), F('emergency_contact_phone', 'Emergency contact mobile', 'tel', { required: true, hint: '10 digits, without +91.' }),
-    F('current_address', 'Current address', 'textarea', { required: true, full: true, max: 400 }), F('permanent_address', 'Permanent address', 'textarea', { full: true, max: 400, hint: 'Leave blank if it is the same as the current address.' })] },
+    F('current_address', 'Current address', 'textarea', { required: true, full: true, max: 400 }), F('permanent_address', 'Permanent address', 'textarea', { full: true, max: 400, hint: 'Leave blank if it is the same as the current address.' }),
+    F('marital_status', 'Marital status', 'select', { options: ['Single', 'Married', 'Other', 'Prefer not to say'] }), F('nationality', 'Nationality', 'text', { max: 60 }),
+    F('alternate_mobile', 'Alternate mobile', 'tel', { hint: '10 digits, without +91.' }), F('emergency_relationship', 'Emergency contact is your', 'select', { options: ['Parent', 'Spouse or partner', 'Sibling', 'Friend', 'Other'] }),
+    F('languages', 'Languages you speak', 'text', { max: 120 }), F('linkedin_url', 'Professional profile link', 'text', { max: 200, hint: 'LinkedIn or similar. Optional.' })] },
   { id: 'employment', title: 'Employment details', desc: 'Where you work and who you report to.', fields: [
     F('company', 'Company', 'text', { required: true, max: 160 }), F('designation', 'Designation', 'text', { required: true, max: 120 }),
     F('grade', 'Grade or level', 'text', { max: 40, hint: 'For example L3 or Senior Engineer.' }), F('department', 'Department', 'select', { required: true, options: DEPTS }),
@@ -80,7 +83,10 @@ const SECTIONS = [
     F('hr_contact', 'HR contact', 'text', { max: 120 }), F('joining_date', 'Date of joining', 'date', { required: true }),
     F('work_email', 'Company email', 'email', { required: true }), F('team_name', 'Team or squad', 'text', { max: 120 }),
     F('cost_centre', 'Cost centre', 'text', { max: 40 }), F('billing_status', 'Billing status', 'select', { options: ['Billable', 'Non-billable', 'Bench'] }),
-    F('total_experience', 'Total experience (years)', 'number', { min: 0, max: 60 }), F('prev_employer', 'Previous employer', 'text', { max: 160 })] },
+    F('total_experience', 'Total experience (years)', 'number', { min: 0, max: 60 }), F('prev_employer', 'Previous employer', 'text', { max: 160 }),
+    F('shift', 'Shift', 'select', { options: ['General', 'Day', 'Night', 'Rotational'] }), F('primary_skills', 'Primary skills', 'text', { max: 200, hint: 'For example Java, React, AWS, testing.' }),
+    F('confirmation_status', 'Probation confirmation', 'select', { options: ['Confirmed', 'On probation', 'Not applicable'] }), F('confirmation_date', 'Confirmed on', 'date'),
+    F('promotions_count', 'Promotions at this company', 'number', { min: 0, max: 20 }), F('last_appraisal_year', 'Last appraisal year', 'text', { max: 9, hint: 'For example 2025-26.' })] },
   { id: 'exit', title: 'Exit details', desc: 'Your notice and last day. Document due dates are worked out from the last working day.', fields: [
     F('resignation_date', 'Resignation date', 'date', { required: true }), F('notice_period_days', 'Notice period (days)', 'number', { required: true, min: 0, max: 365 }),
     F('notice_option', 'Notice arrangement', 'select', { required: true, options: ['Serve full notice', 'Early release approved', 'Notice buy-out'] }), F('last_working_day', 'Last working day', 'date', { required: true }),
@@ -91,6 +97,10 @@ const SECTIONS = [
     F('exit_interview_mode', 'Exit interview preference', 'select', { options: ['In person', 'Video call', 'Written form'] }), F('rehire_interest', 'Open to rejoining later', 'select', { options: ['Yes', 'Maybe', 'No'] }),
     F('health_insurance_option', 'Health insurance after exit', 'select', { options: ['Port the group policy', 'Buy an individual policy', 'Not required'] }),
     F('docs_delivery', 'Send my documents by', 'select', { required: true, options: ['Email', 'Courier to address', 'Collect from office'] }),
+    F('new_designation', 'Role at the new employer', 'text', { max: 120 }), F('new_join_date', 'Joining date at the new employer', 'date'),
+    F('early_release_date', 'Early release requested for', 'date', { hint: 'Only if you asked to leave before your notice ends.' }), F('buyout_days', 'Notice days to buy out', 'number', { min: 0, max: 365 }),
+    F('docs_address', 'Address for documents', 'textarea', { full: true, max: 400, hint: 'Needed when you choose courier. Leave blank to use the current address.' }),
+    F('exit_feedback', 'Feedback for the company (optional)', 'textarea', { full: true, max: 800 }),
     F('reason_details', 'More about your reason (optional)', 'textarea', { full: true, max: 600 })] },
   { id: 'statutory', title: 'Statutory and payroll', desc: 'Needed for tax, provident fund and the final payment. Only the last 4 digits of the account and Aadhaar are kept.', fields: [
     F('pan', 'PAN', 'text', { required: true, upper: true, max: 10, hint: 'Format: ABCDE1234F.' }), F('uan', 'UAN (provident fund)', 'text', { required: true, max: 12, hint: '12 digits.' }),
@@ -98,25 +108,36 @@ const SECTIONS = [
     F('account_holder', 'Account holder name', 'text', { required: true, max: 120 }),
     F('account_last4', 'Salary account, last 4 digits', 'text', { required: true, max: 4 }), F('ifsc', 'IFSC code', 'text', { required: true, upper: true, max: 11 }),
     F('branch', 'Bank branch', 'text', { max: 120 }), F('tax_regime', 'Income tax regime', 'select', { required: true, options: ['New regime', 'Old regime'], hint: 'Decides whether Form 12BB investment proofs are needed.' }),
-    F('esic_number', 'ESIC number (if any)', 'text', { max: 17 })] },
+    F('esic_number', 'ESIC number (if any)', 'text', { max: 17 }),
+    F('account_type', 'Account type', 'select', { options: ['Salary', 'Savings', 'Current'] }), F('pf_option', 'Provident fund after exit', 'select', { options: ['Transfer to new employer', 'Withdraw', 'Keep inactive'] }),
+    F('nps_pran', 'NPS PRAN (if any)', 'text', { max: 12, hint: '12 digits.' }), F('prev_form16', 'Income from previous employer this year', 'select', { options: ['Declared and Form 16 given', 'Not applicable', 'Will submit later'] }),
+    F('nominee_name', 'Nominee for PF and gratuity', 'text', { max: 120 }), F('nominee_relation', 'Nominee relationship', 'text', { max: 60 })] },
   { id: 'handover', title: 'Handover', desc: 'Knowledge transfer and who takes over your work.', fields: [
     F('kt_status', 'Knowledge transfer', 'select', { required: true, options: ['Not started', 'In progress', 'Completed'] }), F('handover_to', 'Handing over to', 'text', { max: 120 }),
     F('kt_end_date', 'Knowledge transfer ends on', 'date'), F('handover_email', 'Handover person email', 'email'),
+    F('open_tickets', 'Open tickets or tasks', 'number', { min: 0, max: 500 }), F('repos_transferred', 'Code repositories transferred', 'select', { options: ['Yes', 'In progress', 'Not applicable'] }),
+    F('docs_updated', 'Documentation up to date', 'select', { options: ['Yes', 'In progress', 'Not applicable'] }), F('client_informed', 'Client informed of your exit', 'select', { options: ['Yes', 'Not yet', 'Not applicable'] }),
+    F('credentials_rotated', 'Shared passwords and keys rotated', 'select', { options: ['Yes', 'In progress', 'Not applicable'] }), F('handover_date', 'Handover meeting on', 'date'),
     F('handover_notes', 'Handover notes', 'textarea', { full: true, max: 1000, hint: 'Repositories, environments, open tickets and client contacts.' })] },
   { id: 'assets', title: 'Assets and system access', desc: 'Tick everything the company has given you. It tells IT and Admin what to collect and switch off.', fields: [
     F('assets_held', 'Company assets you hold', 'multi', { full: true, options: ['Laptop', 'Monitor', 'Mobile phone', 'SIM card', 'ID card', 'Access card', 'VPN token or MFA device', 'Headset', 'Other'] }),
-    F('asset_tag', 'Laptop asset tag', 'text', { max: 40 }), F('other_assets', 'Other assets (describe)', 'text', { max: 200 }),
+    F('asset_tag', 'Laptop asset tag', 'text', { max: 40 }), F('laptop_serial', 'Laptop serial number', 'text', { max: 60 }), F('access_card_no', 'Access card number', 'text', { max: 40 }),
+    F('github_username', 'Source control username', 'text', { max: 80, hint: 'GitHub, GitLab or Bitbucket.' }), F('data_backup', 'Personal files on the laptop', 'select', { options: ['Already removed', 'Need time to copy them', 'None'] }),
+    F('personal_device_code', 'Company code on personal devices', 'select', { options: ['None', 'Removed', 'Not applicable'] }), F('mail_after_exit', 'Company mailbox after exit', 'select', { options: ['Auto-reply with HR contact', 'Switch off without reply'] }),
+    F('other_assets', 'Other assets (describe)', 'text', { max: 200 }),
     F('systems_access', 'Systems you can access', 'textarea', { full: true, max: 800, hint: 'Source control, cloud accounts, ticketing, VPN, client portals, shared drives.' })] },
   { id: 'declaration', title: 'Declaration', desc: 'Read each statement and tick it. Type your full name as your signature.', fields: [
     F('decl_accuracy', 'I confirm that the details in this form are true and complete.', 'checkbox', { required: true, full: true }),
     F('decl_assets', 'I will return all company assets and give up all system access before my last working day.', 'checkbox', { required: true, full: true }),
     F('decl_confidential', 'I will keep company and client information confidential after I leave.', 'checkbox', { required: true, full: true }),
+    F('decl_no_data', 'I have not kept copies of company or client data, source code or credentials.', 'checkbox', { full: true }),
+    F('decl_nonsolicit', 'I understand the non-solicitation and notice terms in my contract.', 'checkbox', { full: true }),
     F('signed_name', 'Signature (type your full name)', 'text', { required: true, max: 120 }), F('signed_date', 'Date', 'date', { required: true })] }
 ];
 const FIELDS = SECTIONS.flatMap((x) => x.fields);
 const PAT = { pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN, like ABCDE1234F.'], uan: [/^\d{12}$/, 'UAN has 12 digits.'], personal_mobile: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'],
   aadhaar_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], account_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, like HDFC0001234.'],
-  personal_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], emergency_contact_phone: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'], work_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], handover_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], manager_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'] };
+  personal_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], emergency_contact_phone: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'], alternate_mobile: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'], nps_pran: [/^\d{12}$/, 'PRAN has 12 digits.'], linkedin_url: [/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i, 'Enter a valid link.'], work_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], handover_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], manager_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'] };
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(new Date(v));
 
 function sanitise(input, clean) {
@@ -128,7 +149,7 @@ function sanitise(input, clean) {
     else if (f.type === 'number') { const n = parseInt(v, 10); out[f.key] = Number.isFinite(n) ? Math.min(Math.max(n, f.min || 0), f.max || 365) : ''; }
     else if (f.type === 'select') out[f.key] = f.options.includes(v) ? v : '';
     else if (f.type === 'multi') out[f.key] = Array.isArray(v) ? f.options.filter((o) => v.includes(o)) : [];
-    else { v = clean(v, f.max || 200).trim(); if (f.upper) v = v.toUpperCase().replace(/\s+/g, ''); if (['uan', 'personal_mobile', 'emergency_contact_phone'].includes(f.key)) v = v.replace(/[\s-]/g, ''); out[f.key] = v; }
+    else { v = clean(v, f.max || 200).trim(); if (f.upper) v = v.toUpperCase().replace(/\s+/g, ''); if (['uan', 'personal_mobile', 'emergency_contact_phone', 'alternate_mobile', 'nps_pran'].includes(f.key)) v = v.replace(/[\s-]/g, ''); out[f.key] = v; }
   });
   return out;
 }
@@ -146,6 +167,9 @@ function validate(v) {
   if (!e.kt_end_date && d('kt_end_date') && d('last_working_day') && d('kt_end_date') > d('last_working_day')) e.kt_end_date = 'Must be on or before the last working day.';
   if (!e.date_of_birth && d('date_of_birth') && d('date_of_birth') > new Date()) e.date_of_birth = 'Cannot be in the future.';
   if (!e.signed_name && v.signed_name && v.employee_name && v.signed_name.trim().toLowerCase() !== v.employee_name.trim().toLowerCase()) e.signed_name = 'Type your full name exactly as entered above.';
+  if (!e.new_join_date && !e.last_working_day && d('new_join_date') && d('last_working_day') && d('new_join_date') < new Date(d('last_working_day').getTime() - 90 * 86400000)) e.new_join_date = 'Cannot be more than 90 days before your last working day.';
+  if (!e.early_release_date && d('early_release_date') && d('resignation_date') && d('early_release_date') < d('resignation_date')) e.early_release_date = 'Cannot be before the resignation date.';
+  if (v.alternate_mobile && v.alternate_mobile === v.personal_mobile && !e.alternate_mobile) e.alternate_mobile = 'Use a different number from your personal mobile.';
   return e;
 }
 function tenure(from, to) {
