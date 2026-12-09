@@ -134,3 +134,20 @@ CREATE TABLE IF NOT EXISTS emp_file (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_by TEXT NOT NULL DEFAULT ''
 );
+
+-- several employees: every exit table is keyed by employee
+ALTER TABLE exit_case DROP CONSTRAINT IF EXISTS exit_case_id_check;
+ALTER TABLE exit_docs ADD COLUMN IF NOT EXISTS emp_id INT NOT NULL DEFAULT 1;
+ALTER TABLE exit_clearance ADD COLUMN IF NOT EXISTS emp_id INT NOT NULL DEFAULT 1;
+ALTER TABLE emp_file ADD COLUMN IF NOT EXISTS emp_id INT NOT NULL DEFAULT 1;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'exit_docs'::regclass AND contype = 'p' AND array_length(conkey, 1) = 2) THEN
+    ALTER TABLE exit_docs DROP CONSTRAINT exit_docs_pkey; ALTER TABLE exit_docs ADD PRIMARY KEY (emp_id, doc_key);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'exit_clearance'::regclass AND contype = 'p' AND array_length(conkey, 1) = 2) THEN
+    ALTER TABLE exit_clearance DROP CONSTRAINT exit_clearance_pkey; ALTER TABLE exit_clearance ADD PRIMARY KEY (emp_id, item_key);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'emp_file'::regclass AND contype = 'p' AND array_length(conkey, 1) = 2) THEN
+    ALTER TABLE emp_file DROP CONSTRAINT emp_file_pkey; ALTER TABLE emp_file ADD PRIMARY KEY (emp_id, item_key);
+  END IF;
+END $$;

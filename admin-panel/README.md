@@ -88,6 +88,10 @@ The registration form stores PAN and UAN in full, and only the last 4 digits of 
 ### Numbers issued on submission
 The first time the registration is submitted it is given two identifiers that never change afterwards: a registration number (`EXIT-2026-0001`, also used as the application number) and an ID number (`I3-EX-001001`, also used as the login number). They show on the Overview tab, the registration tab, the receipt and the printed form. There is no employee sign-in screen yet.
 
+### Several employees
+
+The Exit documents tab opens on a list of employees (search by name, code or number). *Add employee* creates a new file; each employee has their own registration, registration and ID numbers, documents, clearance and employee file. Removing an employee deletes their data and attached files.
+
 ### Employee file
 
 The **Employee file** tab lists every document in an employee's file (offer letter, appointment letter, payslips, increment letters, exit documents and more) with a status of Pending, Ready, Taken or N/A, plus dates and a reference. Attach a PDF, PNG, JPG or Word file (5 MB) to any item; files are kept in `private/employee-file/`, which is not served publicly and is excluded from git. Items that are ready can be emailed (needs the SMTP lines in `.env`; otherwise use *Open in my mail app*) or printed. *Print statement* gives a one-page list of what is taken and what is left.

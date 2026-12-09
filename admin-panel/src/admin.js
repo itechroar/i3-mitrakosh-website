@@ -390,17 +390,17 @@ router.get('/activity', adminOnly, wrap(async (req, res) => res.json((await q('S
 // ---- exit and clearance (administrators only)
 const EX = require('./exitdocs');
 const dateOrNull = (v) => (EX.isDate(v) ? v : null);
-async function exitState() {
-  const c = (await q('SELECT * FROM exit_case WHERE id = 1')).rows[0] || {};
+async function exitState(eid) {
+  const c = (await q('SELECT * FROM exit_case WHERE id = $1', [eid])).rows[0] || {};
   const reg = c.reg || {};
   const kase = { employee_name: c.employee_name || '', employee_id: c.employee_id || '', designation: c.designation || '', company: c.company || '', joining_date: c.joining_date || '', resignation_date: c.resignation_date || '', last_working_day: c.last_working_day || '', notes: c.notes || '' };
   const registration = { status: c.reg_status || 'none', number: c.reg_no || '', submitted_at: c.submitted_at || null, values: reg, numbers: { registration: c.reg_no || '', id: c.id_no || '' } };
-  const clr = {}; (await q('SELECT * FROM exit_clearance')).rows.forEach((r) => { clr[r.item_key] = r; });
+  const clr = {}; (await q('SELECT * FROM exit_clearance WHERE emp_id = $1', [eid])).rows.forEach((r) => { clr[r.item_key] = r; });
   const held = Array.isArray(reg.assets_held) ? reg.assets_held : [];
   const clearance = EX.CLEARANCE.map((d) => { const x = clr[d.key] || {}; const am = EX.ASSET_MAP[d.key]; return { ...d, held: am ? am.some((a) => held.includes(a)) : null, status: x.status || 'pending', cleared_on: x.cleared_on || '', remarks: x.remarks || '', updated_by: x.updated_by || '', updated_at: x.updated_at || null }; });
   const cleared = clearance.filter((x) => x.status !== 'pending').length;
   const ten = EX.tenure(kase.joining_date, kase.last_working_day || null);
-  const saved = {}; (await q('SELECT * FROM exit_docs')).rows.forEach((r) => { saved[r.doc_key] = r; });
+  const saved = {}; (await q('SELECT * FROM exit_docs WHERE emp_id = $1', [eid])).rows.forEach((r) => { saved[r.doc_key] = r; });
   const facts = (key) => {
     const f = []; const add = (l, v) => { if (v) f.push({ label: l, value: String(v) }); };
     const bank = reg.bank_name ? reg.bank_name + (reg.account_last4 ? ' ••••' + reg.account_last4 : '') : '';
@@ -426,27 +426,56 @@ async function exitState() {
       status: s.status || 'not_started', received_on: s.received_on || '', reference: s.reference || '', notes: s.notes || '',
       due: EX.dueDate(d, kase.last_working_day), facts: facts(d.key), not_eligible: d.key === 'gratuity' && !!ten && !ten.eligible, updated_at: s.updated_at || null, updated_by: s.updated_by || '' };
   });
-  const ef = {}; (await q('SELECT * FROM emp_file')).rows.forEach((r) => { ef[r.item_key] = r; });
+  const ef = {}; (await q('SELECT * FROM emp_file WHERE emp_id = $1', [eid])).rows.forEach((r) => { ef[r.item_key] = r; });
   const file = { groups: EX.EMPFILE_GROUPS, items: EX.EMPFILE.map((d) => { const x = ef[d.key] || {}; return { key: d.key, group: d.group, title: d.title, detail: d.detail, status: x.status || 'pending', ready_on: x.ready_on || '', taken_on: x.taken_on || '', reference: x.reference || '', notes: x.notes || '', attachment: x.stored_name ? { name: x.file_name, mime: x.mime, size: x.size } : null, sent_to: x.sent_to || '', sent_at: x.sent_at || null, updated_by: x.updated_by || '' }; }) };
-  return { case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
+  return { id: eid, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
-router.get('/exit', adminOnly, wrap(async (req, res) => res.json(await exitState())));
+router.param('eid', (req, res, next, v) => {
+  if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
+  q('SELECT 1 FROM exit_case WHERE id = $1', [Number(v)]).then((r) => { if (!r.rows.length) return bad(res, 'Unknown employee.', 404); req.eid = Number(v); next(); }).catch(next);
+});
+router.get('/exit/employees', adminOnly, wrap(async (req, res) => {
+  const cases = (await q('SELECT id, employee_name, employee_id, designation, last_working_day, reg_status, reg_no, id_no, reg->>\'department\' AS department FROM exit_case ORDER BY id DESC')).rows;
+  const cnt = async (sql) => { const m = {}; (await q(sql)).rows.forEach((r) => { m[r.emp_id] = Number(r.n); }); return m; };
+  const taken = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'taken' GROUP BY emp_id");
+  const na = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'na' GROUP BY emp_id");
+  const clr = await cnt("SELECT emp_id, count(*) n FROM exit_clearance WHERE status <> 'pending' GROUP BY emp_id");
+  res.json(cases.map((c) => ({ id: c.id, name: c.employee_name, code: c.employee_id, designation: c.designation, department: c.department || '', last_working_day: c.last_working_day || '', status: c.reg_status, registration_no: c.reg_no, id_no: c.id_no,
+    file_taken: taken[c.id] || 0, file_total: EX.EMPFILE.length - (na[c.id] || 0), clearance_done: clr[c.id] || 0, clearance_total: EX.CLEARANCE.length })));
+}));
+router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
+  const b = req.body || {}, name = clean(b.employee_name, 120).trim(), code = clean(b.employee_id, 40).trim();
+  if (!name) return bad(res, 'Enter the employee name.');
+  if (code && (await q('SELECT 1 FROM exit_case WHERE lower(employee_id) = lower($1)', [code])).rows.length) return bad(res, 'An employee with that code already exists.');
+  const id = (await q('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM exit_case')).rows[0].n;
+  await q('INSERT INTO exit_case (id, employee_name, employee_id, designation, company) VALUES ($1,$2,$3,$4,$5)', [id, name, code, clean(b.designation, 120), clean(b.company, 160) || 'I3 Mitrakosh Infotech Private Limited']);
+  await audit(req, 'employee added', name);
+  res.json({ id });
+}));
+router.delete('/exit/e/:eid', adminOnly, wrap(async (req, res) => {
+  (await q('SELECT stored_name FROM emp_file WHERE emp_id = $1 AND stored_name <> \'\'', [req.eid])).rows.forEach((r) => fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {}));
+  for (const t of ['emp_file', 'exit_docs', 'exit_clearance']) await q('DELETE FROM ' + t + ' WHERE emp_id = $1', [req.eid]);
+  await q('DELETE FROM exit_case WHERE id = $1', [req.eid]);
+  await audit(req, 'employee removed', String(req.eid));
+  res.json({ ok: true });
+}));
+router.get('/exit/e/:eid', adminOnly, wrap(async (req, res) => res.json(await exitState(req.eid))));
 
-router.put('/exit/case', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/case', adminOnly, wrap(async (req, res) => {
   const b = req.body || {};
   await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, notes, updated_at)
-    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8,now())
+    VALUES (${req.eid},$1,$2,$3,$4,$5,$6,$7,$8,now())
     ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, notes=$8, updated_at=now()`,
   [clean(b.employee_name, 120), clean(b.employee_id, 40), clean(b.designation, 120), clean(b.company, 160), dateOrNull(b.joining_date), dateOrNull(b.resignation_date), dateOrNull(b.last_working_day), clean(b.notes, 2000)]);
   await audit(req, 'exit details updated');
-  res.json(await exitState());
+  res.json(await exitState(req.eid));
 }));
 
 // Registration form: save a draft, or submit (validated) to get a registration number.
-router.put('/exit/registration', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/registration', adminOnly, wrap(async (req, res) => {
   const v = EX.sanitise((req.body || {}).values, clean);
   const submit = !!(req.body || {}).submit;
-  const prev = (await q('SELECT reg_status, reg_no, id_no, submitted_at FROM exit_case WHERE id = 1')).rows[0] || {};
+  const prev = (await q('SELECT reg_status, reg_no, id_no, submitted_at FROM exit_case WHERE id = $1', [req.eid])).rows[0] || {};
   let errors = {};
   if (submit) { errors = EX.validate(v); if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors }); }
   let status = prev.reg_status === 'submitted' ? 'submitted' : (submit ? 'submitted' : 'draft');
@@ -457,33 +486,33 @@ router.put('/exit/registration', adminOnly, wrap(async (req, res) => {
   let idn = prev.id_no || '';
   if (submit && !idn) { const n = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n; idn = 'I3-EX-' + String(n).padStart(6, '0'); }
   await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, reg, reg_status, reg_no, submitted_at, id_no, updated_at)
-    VALUES (1,$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,now())
+    VALUES (${req.eid},$1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,now())
     ON CONFLICT (id) DO UPDATE SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb, reg_status=$9, reg_no=$10, submitted_at=$11, id_no=$12, updated_at=now()`,
   [v.employee_name, v.employee_id, v.designation, v.company, dateOrNull(v.joining_date), dateOrNull(v.resignation_date), dateOrNull(v.last_working_day), JSON.stringify(v), status, no, at, idn]);
   await audit(req, submit ? 'exit registration submitted' : 'exit registration draft saved', no);
-  res.json(await exitState());
+  res.json(await exitState(req.eid));
 }));
 
-router.put('/exit/docs/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/docs/:key', adminOnly, wrap(async (req, res) => {
   const def = EX.DOCS.find((d) => d.key === req.params.key);
   if (!def) return bad(res, 'Unknown document.', 404);
   const b = req.body || {};
   if (!EX.STATUSES.includes(b.status)) return bad(res, 'Choose a valid status.');
   const checks = def.checks.map((_, n) => !!(Array.isArray(b.checks) && b.checks[n]));
-  await q(`INSERT INTO exit_docs (doc_key, status, received_on, reference, notes, checks, updated_at, updated_by)
-    VALUES ($1,$2,$3,$4,$5,$6::jsonb,now(),$7)
-    ON CONFLICT (doc_key) DO UPDATE SET status=$2, received_on=$3, reference=$4, notes=$5, checks=$6::jsonb, updated_at=now(), updated_by=$7`,
+  await q(`INSERT INTO exit_docs (emp_id, doc_key, status, received_on, reference, notes, checks, updated_at, updated_by)
+    VALUES (${req.eid},$1,$2,$3,$4,$5,$6::jsonb,now(),$7)
+    ON CONFLICT (emp_id, doc_key) DO UPDATE SET status=$2, received_on=$3, reference=$4, notes=$5, checks=$6::jsonb, updated_at=now(), updated_by=$7`,
   [def.key, b.status, dateOrNull(b.received_on), clean(b.reference, 120), clean(b.notes, 2000), JSON.stringify(checks), req.session.user.email]);
   await audit(req, 'exit document updated', def.title + ' → ' + b.status);
   res.json({ ok: true });
 }));
-router.put('/exit/clearance/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/clearance/:key', adminOnly, wrap(async (req, res) => {
   const def = EX.CLEARANCE.find((d) => d.key === req.params.key);
   if (!def) return bad(res, 'Unknown clearance item.', 404);
   const b = req.body || {};
   if (!EX.CLEARANCE_STATUS.includes(b.status)) return bad(res, 'Choose a valid status.');
-  await q(`INSERT INTO exit_clearance (item_key, status, cleared_on, remarks, updated_at, updated_by) VALUES ($1,$2,$3,$4,now(),$5)
-    ON CONFLICT (item_key) DO UPDATE SET status=$2, cleared_on=$3, remarks=$4, updated_at=now(), updated_by=$5`,
+  await q(`INSERT INTO exit_clearance (emp_id, item_key, status, cleared_on, remarks, updated_at, updated_by) VALUES (${req.eid},$1,$2,$3,$4,now(),$5)
+    ON CONFLICT (emp_id, item_key) DO UPDATE SET status=$2, cleared_on=$3, remarks=$4, updated_at=now(), updated_by=$5`,
   [def.key, b.status, b.status === 'pending' ? null : dateOrNull(b.cleared_on), clean(b.remarks, 500), req.session.user.email]);
   await audit(req, 'clearance updated', def.title + ' → ' + b.status);
   res.json({ ok: true });
@@ -499,7 +528,7 @@ const empUpload = multer({
   fileFilter: (req, f, cb) => (EMP_TYPES[f.mimetype] ? cb(null, true) : cb(new Error('Attach a PDF, PNG, JPG or Word (.docx) file.'))),
 });
 const empItem = (key) => EX.EMPFILE.find((d) => d.key === key);
-router.put('/exit/file/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/file/:key', adminOnly, wrap(async (req, res) => {
   const def = empItem(req.params.key);
   if (!def) return bad(res, 'Unknown document.', 404);
   const b = req.body || {};
@@ -509,58 +538,58 @@ router.put('/exit/file/:key', adminOnly, wrap(async (req, res) => {
   if (b.status === 'pending' || b.status === 'na') { ready = null; taken = null; }
   if (b.status === 'ready') { taken = null; ready = ready || today; }
   if (b.status === 'taken') { taken = taken || today; ready = ready || taken; }
-  await q(`INSERT INTO emp_file (item_key, status, ready_on, taken_on, reference, notes, updated_at, updated_by) VALUES ($1,$2,$3,$4,$5,$6,now(),$7)
-    ON CONFLICT (item_key) DO UPDATE SET status=$2, ready_on=$3, taken_on=$4, reference=$5, notes=$6, updated_at=now(), updated_by=$7`,
+  await q(`INSERT INTO emp_file (emp_id, item_key, status, ready_on, taken_on, reference, notes, updated_at, updated_by) VALUES (${req.eid},$1,$2,$3,$4,$5,$6,now(),$7)
+    ON CONFLICT (emp_id, item_key) DO UPDATE SET status=$2, ready_on=$3, taken_on=$4, reference=$5, notes=$6, updated_at=now(), updated_by=$7`,
   [def.key, b.status, ready, taken, clean(b.reference, 120), clean(b.notes, 1000), req.session.user.email]);
   await audit(req, 'employee file updated', def.title + ' → ' + b.status);
   res.json({ ok: true, ready_on: ready || '', taken_on: taken || '' });
 }));
-router.post('/exit/file/:key/attachment', adminOnly, (req, res, next) => { if (!empItem(req.params.key)) return bad(res, 'Unknown document.', 404); next(); },
+router.post('/exit/e/:eid/file/:key/attachment', adminOnly, (req, res, next) => { if (!empItem(req.params.key)) return bad(res, 'Unknown document.', 404); next(); },
   (req, res, next) => empUpload.single('file')(req, res, (e) => (e ? bad(res, e.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 5 MB.' : e.message) : next())),
   wrap(async (req, res) => {
     if (!req.file) return bad(res, 'Choose a file to attach.');
     const b = Buffer.alloc(8); const fd = fs.openSync(req.file.path, 'r'); fs.readSync(fd, b, 0, 8, 0); fs.closeSync(fd);
     const ok = (b.toString('ascii', 0, 4) === '%PDF') || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x50 && b[1] === 0x4b);
     if (!ok) { fs.unlinkSync(req.file.path); return bad(res, 'That file does not look like a real PDF, image or Word document.'); }
-    const def = empItem(req.params.key), old = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1', [def.key])).rows[0];
+    const def = empItem(req.params.key), old = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1 AND emp_id = $2', [def.key, req.eid])).rows[0];
     const name = clean(req.file.originalname, 120).replace(/[^\w .()-]/g, '_') || 'document';
-    await q(`INSERT INTO emp_file (item_key, status, ready_on, file_name, stored_name, mime, size, updated_at, updated_by) VALUES ($1,'ready',CURRENT_DATE,$2,$3,$4,$5,now(),$6)
-      ON CONFLICT (item_key) DO UPDATE SET file_name=$2, stored_name=$3, mime=$4, size=$5, status=CASE WHEN emp_file.status IN ('pending','na') THEN 'ready' ELSE emp_file.status END, ready_on=COALESCE(emp_file.ready_on, CURRENT_DATE), updated_at=now(), updated_by=$6`,
+    await q(`INSERT INTO emp_file (emp_id, item_key, status, ready_on, file_name, stored_name, mime, size, updated_at, updated_by) VALUES (${req.eid},$1,'ready',CURRENT_DATE,$2,$3,$4,$5,now(),$6)
+      ON CONFLICT (emp_id, item_key) DO UPDATE SET file_name=$2, stored_name=$3, mime=$4, size=$5, status=CASE WHEN emp_file.status IN ('pending','na') THEN 'ready' ELSE emp_file.status END, ready_on=COALESCE(emp_file.ready_on, CURRENT_DATE), updated_at=now(), updated_by=$6`,
     [def.key, name, req.file.filename, req.file.mimetype, req.file.size, req.session.user.email]);
     if (old && old.stored_name) fs.unlink(path.join(EMP_DIR, path.basename(old.stored_name)), () => {});
     await audit(req, 'employee file attached', def.title);
-    res.json(await exitState());
+    res.json(await exitState(req.eid));
   }));
-router.get('/exit/file/:key/attachment', adminOnly, wrap(async (req, res) => {
-  const r = (await q('SELECT file_name, stored_name, mime FROM emp_file WHERE item_key = $1', [req.params.key])).rows[0];
+router.get('/exit/e/:eid/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+  const r = (await q('SELECT file_name, stored_name, mime FROM emp_file WHERE item_key = $1 AND emp_id = $2', [req.params.key, req.eid])).rows[0];
   if (!r || !r.stored_name) return bad(res, 'Nothing is attached.', 404);
   res.set({ 'Content-Type': r.mime, 'Content-Disposition': 'inline; filename="' + r.file_name.replace(/"/g, '') + '"', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(path.join(EMP_DIR, path.basename(r.stored_name)));
 }));
-router.delete('/exit/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+router.delete('/exit/e/:eid/file/:key/attachment', adminOnly, wrap(async (req, res) => {
   const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
-  const r = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1', [def.key])).rows[0];
+  const r = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1 AND emp_id = $2', [def.key, req.eid])).rows[0];
   if (r && r.stored_name) fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {});
-  await q("UPDATE emp_file SET file_name='', stored_name='', mime='', size=0, updated_at=now() WHERE item_key = $1", [def.key]);
+  await q("UPDATE emp_file SET file_name='', stored_name='', mime='', size=0, updated_at=now() WHERE item_key = $1 AND emp_id = $2", [def.key, req.eid]);
   await audit(req, 'employee file attachment removed', def.title);
-  res.json(await exitState());
+  res.json(await exitState(req.eid));
 }));
 const MAIL = require('./mail');
-router.post('/exit/file/:key/send', adminOnly, wrap(async (req, res) => {
+router.post('/exit/e/:eid/file/:key/send', adminOnly, wrap(async (req, res) => {
   const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
   const to = clean((req.body || {}).to, 200).trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad(res, 'Enter a valid email address.');
   if (!MAIL.configured()) return bad(res, 'Email sending is not set up. Add the SMTP lines to the .env file and restart, or use the draft in your own mail app.', 503);
-  const r = (await q('SELECT * FROM emp_file WHERE item_key = $1', [def.key])).rows[0] || {};
-  const kase = (await q('SELECT employee_name FROM exit_case WHERE id = 1')).rows[0] || {};
+  const r = (await q('SELECT * FROM emp_file WHERE item_key = $1 AND emp_id = $2', [def.key, req.eid])).rows[0] || {};
+  const kase = (await q('SELECT employee_name FROM exit_case WHERE id = $1', [req.eid])).rows[0] || {};
   const note = clean((req.body || {}).message, 1500);
   const text = 'Dear ' + (kase.employee_name || 'employee') + ',\n\n' + (note || ('Please find your ' + def.title.toLowerCase() + (r.stored_name ? ' attached.' : ' details below.'))) + '\n\nRegards,\nHuman Resources\n' + (process.env.COMPANY_NAME || 'I3 Mitrakosh Infotech Private Limited');
   try {
     await MAIL.sendFile(to, def.title, text, r.stored_name ? { filename: r.file_name, path: path.join(EMP_DIR, path.basename(r.stored_name)), contentType: r.mime } : null);
   } catch (e) { console.error(e); return bad(res, 'The email could not be sent. Check the SMTP settings.', 502); }
-  await q(`INSERT INTO emp_file (item_key, sent_to, sent_at) VALUES ($1,$2,now()) ON CONFLICT (item_key) DO UPDATE SET sent_to=$2, sent_at=now()`, [def.key, to]);
+  await q(`INSERT INTO emp_file (emp_id, item_key, sent_to, sent_at) VALUES ($1,$2,$3,now()) ON CONFLICT (emp_id, item_key) DO UPDATE SET sent_to=$3, sent_at=now()`, [req.eid, def.key, to]);
   await audit(req, 'employee file emailed', def.title + ' → ' + to);
-  res.json(await exitState());
+  res.json(await exitState(req.eid));
 }));
 
 router.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Something went wrong on the server.' }); });

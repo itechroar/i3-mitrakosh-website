@@ -506,7 +506,38 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function done() { document.body.classList.remove('print-sheet'); sheet.remove(); window.removeEventListener('afterprint', done); }
     window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 100);
   }
-  function exitDocs(tab) {
+
+  function exitList() {
+    var root = h('div', { 'class': 'xp' }), list = h('div', { 'class': 'card' }), q = h('input', { type: 'search', placeholder: 'Search name, code or number', 'aria-label': 'Search employees' }), rows = [];
+    function addDialog() {
+      var nm = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Employee name' }), cd = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Employee code', placeholder: 'e.g. I3-1042' }), ds = h('input', { type: 'text', maxlength: 120, 'aria-label': 'Designation' }), m;
+      var go = h('button', { type: 'button', onclick: function () {
+        api('POST', '/exit/employees', { employee_name: nm.value, employee_id: cd.value, designation: ds.value }).then(function (r) { m.close(); location.hash = '#/exit/' + r.id + '/registration'; }).catch(fail); } }, 'Add employee');
+      m = modal('Add employee', h('div', { 'class': 'mailform' }, h('label', null, 'Full name', nm), h('label', null, 'Employee code', cd), h('label', null, 'Designation', ds)), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), go]);
+    }
+    function draw() {
+      clear(list); var t = q.value.trim().toLowerCase();
+      var shown = rows.filter(function (r) { return !t || [r.name, r.code, r.registration_no, r.id_no, r.designation, r.department].join(' ').toLowerCase().indexOf(t) > -1; });
+      if (!rows.length) { list.appendChild(h('div', { 'class': 'xempty' }, h('h3', null, 'No employees yet'), h('p', { 'class': 'sub' }, 'Add an employee to start their exit registration, document file and clearance.'), h('button', { type: 'button', onclick: addDialog }, 'Add employee'))); return; }
+      if (!shown.length) { list.appendChild(h('p', { 'class': 'hint' }, 'No employee matches that search.')); return; }
+      list.appendChild(h('div', { 'class': 'elist' }, shown.map(function (r) {
+        var ini = (r.name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase(), pct = r.file_total ? Math.round(r.file_taken * 100 / r.file_total) : 0;
+        return h('a', { 'class': 'erow', href: '#/exit/' + r.id + '/overview' }, h('span', { 'class': 'avatar' }, ini),
+          h('span', { 'class': 'et' }, h('b', null, r.name), h('small', null, [r.code, r.designation, r.department].filter(Boolean).join(' · ') || 'Details not filled in')),
+          h('span', { 'class': 'en' }, h('small', null, r.registration_no ? 'Reg. ' + r.registration_no : 'Not registered'), h('small', null, r.id_no ? 'ID ' + r.id_no : '')),
+          h('span', { 'class': 'ep' }, h('small', null, r.file_taken + ' of ' + r.file_total + ' documents taken · ' + r.clearance_done + ' of ' + r.clearance_total + ' cleared'), h('span', { 'class': 'pbar' }, h('i', { style: 'width:' + pct + '%' }))),
+          h('span', { 'class': 'regbadge ' + (r.status === 'submitted' ? 'ok' : r.status === 'draft' ? '' : 'warn') }, r.status === 'submitted' ? 'Submitted' : r.status === 'draft' ? 'Draft' : 'Pending'),
+          r.last_working_day ? h('small', { 'class': 'el' }, 'Last day ' + dshort(r.last_working_day)) : null);
+      })));
+    }
+    q.addEventListener('input', draw);
+    root.appendChild(h('div', { 'class': 'xph' }, h('div', null, h('h1', null, 'Exit and clearance'), h('p', { 'class': 'sub' }, 'One file per employee: registration, documents collected and company clearance.')), h('button', { type: 'button', onclick: addDialog }, 'Add employee')));
+    root.appendChild(h('div', { 'class': 'elbar' }, q)); root.appendChild(list);
+    api('GET', '/exit/employees').then(function (r) { rows = r; draw(); }).catch(fail);
+    return root;
+  }
+  function exitDocs(eid, tab) {
+    var base = '/exit/e/' + eid;
     tab = XTABS.some(function (t) { return t[0] === tab; }) ? tab : 'overview';
     var root = h('div', { 'class': 'xp' }), data, body = h('div', { 'class': 'xbodywrap' });
     var vals = {}, inputs = {}, filter = { q: '', cat: '', status: '' }, open = {};
@@ -528,7 +559,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var d = data, v = d.registration.values, st = d.registration.status;
       var badge = st === 'submitted' ? h('span', { 'class': 'regbadge ok' }, xicon('M5 12.5l4.5 4.5L19 7.5', 14), d.registration.number, ' · Submitted') : st === 'draft' ? h('span', { 'class': 'regbadge' }, 'Draft registration') : h('span', { 'class': 'regbadge warn' }, 'Registration pending');
       return h('div', { 'class': 'xph noprint' },
-        h('div', null, h('h1', null, 'Exit and clearance'), h('p', { 'class': 'sub' }, d.case.employee_name ? [d.case.employee_name, d.case.designation, v.department].filter(Boolean).join(' · ') : 'Register the exit, clear company assets and collect every document.')),
+        h('div', null, h('a', { 'class': 'back', href: '#/exit' }, '‹ All employees'), h('h1', null, d.case.employee_name || 'Exit and clearance'), h('p', { 'class': 'sub' }, d.case.employee_name ? [d.case.employee_name, d.case.designation, v.department].filter(Boolean).join(' · ') : 'Register the exit, clear company assets and collect every document.')),
         h('div', { 'class': 'xpa' }, badge, st !== 'none' ? h('button', { 'class': 'sec', onclick: printForm }, 'Print registration form') : null));
     }
     function stepper() {
@@ -547,7 +578,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var s = stats();
       var meta = { registration: data.registration.status === 'submitted' ? 'Submitted' : data.registration.status === 'draft' ? 'Draft' : 'To do', documents: s.docsDone + '/' + data.docs.length, clearance: s.clrDone + '/' + data.clearance.length, file: data.file.items.filter(function (x) { return x.status === 'taken'; }).length + '/' + data.file.items.filter(function (x) { return x.status !== 'na'; }).length };
       return h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Exit sections' }, XTABS.map(function (t) {
-        return h('a', { href: '#/exit/' + t[0], 'class': t[0] === tab ? 'on' : '', 'aria-current': t[0] === tab ? 'page' : null }, t[1], meta[t[0]] ? h('span', { 'class': 'pill' }, meta[t[0]]) : null);
+        return h('a', { href: '#/exit/' + eid + '/' + t[0], 'class': t[0] === tab ? 'on' : '', 'aria-current': t[0] === tab ? 'page' : null }, t[1], meta[t[0]] ? h('span', { 'class': 'pill' }, meta[t[0]]) : null);
       }));
     }
 
@@ -653,7 +684,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
         return h('div', { 'class': 'card xempty' }, h('div', { 'class': 'xe-ico' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', 30, '#14407a')),
           h('h2', { style: 'border:0;padding:0;margin:0 0 6px' }, 'Start with the exit registration'),
           h('p', { 'class': 'sub', style: 'max-width:520px;margin:0 auto 18px' }, 'Fill in the registration form once. Your last working day sets every document deadline, and your PAN, UAN and bank details are shown next to the documents that need them.'),
-          h('a', { 'class': 'btn', href: '#/exit/registration' }, 'Open registration form'));
+          h('a', { 'class': 'btn', href: '#/exit/' + eid + '/registration' }, 'Open registration form'));
       }
       var ini = (c.employee_name || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x[0]; }).join('').toUpperCase();
       var record = h('div', { 'class': 'card' }, h('h2', null, 'Employee record'),
@@ -668,7 +699,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function attention(s) {
       var d = data, rows = [];
       function row(text, sub, label, fn, tone) { rows.push(h('li', { 'class': tone || '' }, h('span', { 'class': 'tdot' }), h('div', null, h('b', null, text), sub ? h('small', null, sub) : null), label ? h('button', { 'class': 'sec sm', onclick: fn }, label) : null)); }
-      var go = function (t) { return function () { location.hash = '#/exit/' + t; }; };
+      var go = function (t) { return function () { location.hash = '#/exit/' + eid + '/' + t; }; };
       if (!s.reg) row('Submit the exit registration', 'Deadlines and document details depend on it.', 'Open form', go('registration'), 'late');
       s.late.slice(0, 4).forEach(function (x) { row(x.title, 'Overdue by ' + plural(-dayDiff(x.due), 'day') + ' · issued by ' + x.issuer, 'Open', function () { open[x.key] = true; go('documents')(); }, 'late'); });
       if (s.late.length > 4) row(plural(s.late.length - 4, 'more document') + ' overdue', '', 'View all', go('documents'), 'late');
@@ -676,7 +707,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var rec = d.docs.filter(function (x) { return x.status === 'received'; }).length;
       if (rec) row(plural(rec, 'document') + ' received, not verified yet', 'Tick the key details, then mark each as verified.', 'Review', go('documents'));
       var g = d.docs.filter(function (x) { return x.key === 'gratuity'; })[0];
-      if (g && g.not_eligible && g.status !== 'na') row('Gratuity does not apply yet', 'Service is ' + d.tenure.text + '. It needs 5 years.', 'Mark not applicable', function () { api('PUT', '/exit/docs/gratuity', { status: 'na', received_on: '', reference: g.reference, notes: g.notes, checks: g.checks }).then(function () { return api('GET', '/exit'); }).then(function (r) { data = r; paint(); toast('Gratuity marked not applicable'); }).catch(fail); });
+      if (g && g.not_eligible && g.status !== 'na') row('Gratuity does not apply yet', 'Service is ' + d.tenure.text + '. It needs 5 years.', 'Mark not applicable', function () { api('PUT', base + '/docs/gratuity', { status: 'na', received_on: '', reference: g.reference, notes: g.notes, checks: g.checks }).then(function () { return api('GET', '/exit'); }).then(function (r) { data = r; paint(); toast('Gratuity marked not applicable'); }).catch(fail); });
       var open2 = d.clearance.filter(function (x) { return x.status === 'pending'; }).length;
       if (open2 && d.case.last_working_day && dayDiff(d.case.last_working_day) <= 14) row(plural(open2, 'clearance item') + ' still open', dayDiff(d.case.last_working_day) < 0 ? 'The last working day has passed.' : 'Last day is in ' + plural(Math.max(dayDiff(d.case.last_working_day), 0), 'day') + '.', 'Open', go('clearance'), 'soon');
       return h('div', { 'class': 'card' }, h('h2', null, 'Needs attention'), rows.length ? h('ul', { 'class': 'xattn' }, rows) : h('div', { 'class': 'empty' }, 'Nothing needs attention right now.'));
@@ -730,9 +761,9 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var submitted = d.registration.status === 'submitted';
       function save(submit) {
         var b = readAll(), btn = submit ? sbtn : dbtn; btn.disabled = true;
-        api('PUT', '/exit/registration', { values: b, submit: submit }).then(function (r) {
+        api('PUT', base + '/registration', { values: b, submit: submit }).then(function (r) {
           data = r; showErrors({});
-          if (submit) { toast('Registration ' + (submitted ? 'updated' : 'submitted') + ': ' + r.registration.number); location.hash = '#/exit/overview'; if (tab === 'overview') paint(); } else { toast('Draft saved'); paint(); }
+          if (submit) { toast('Registration ' + (submitted ? 'updated' : 'submitted') + ': ' + r.registration.number); location.hash = '#/exit/' + eid + '/overview'; if (tab === 'overview') paint(); } else { toast('Draft saved'); paint(); }
         }).catch(function (e) { btn.disabled = false; if (e.data && e.data.errors) { showErrors(e.data.errors); toast(e.message, true); } else fail(e); });
       }
       var dbtn = h('button', { 'class': 'sec', type: 'button', onclick: function () { save(false); } }, 'Save draft');
@@ -792,7 +823,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       function pr() { prog.textContent = d.checks.filter(Boolean).length + ' of ' + d.checks.length + ' checked'; }
       function commit() {
         d.status = sel.value; d.received_on = rec.value; d.reference = ref.value; d.notes = nt.value; flag.textContent = 'Saving…';
-        api('PUT', '/exit/docs/' + d.key, { status: d.status, received_on: d.received_on, reference: d.reference, notes: d.notes, checks: d.checks }).then(function () { flag.textContent = 'Saved'; setTimeout(function () { flag.textContent = ''; }, 1800); }).catch(function (e) { flag.textContent = ''; fail(e); });
+        api('PUT', base + '/docs/' + d.key, { status: d.status, received_on: d.received_on, reference: d.reference, notes: d.notes, checks: d.checks }).then(function () { flag.textContent = 'Saved'; setTimeout(function () { flag.textContent = ''; }, 1800); }).catch(function (e) { flag.textContent = ''; fail(e); });
       }
       function later() { clearTimeout(saveTimer); flag.textContent = 'Typing…'; saveTimer = setTimeout(commit, 700); }
       var dueSlot = h('span', null, dueBadge(d));
@@ -857,7 +888,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     function clrRow(it) {
       var row = h('div', { 'class': 's-' + it.status + ' xcr' }), when = h('input', { type: 'date', value: it.cleared_on, 'aria-label': 'Date cleared for ' + it.title }), rem = h('input', { type: 'text', value: it.remarks, maxlength: 500, placeholder: 'Remarks', 'aria-label': 'Remarks for ' + it.title }), t;
-      function save(repaint) { it.cleared_on = when.value; it.remarks = rem.value; api('PUT', '/exit/clearance/' + it.key, { status: it.status, cleared_on: it.cleared_on, remarks: it.remarks }).then(function () { if (repaint === true) paint(); else refreshTabs(); }).catch(fail); }
+      function save(repaint) { it.cleared_on = when.value; it.remarks = rem.value; api('PUT', base + '/clearance/' + it.key, { status: it.status, cleared_on: it.cleared_on, remarks: it.remarks }).then(function () { if (repaint === true) paint(); else refreshTabs(); }).catch(fail); }
       function setStatus(s) { it.status = s; if (s !== 'pending' && !when.value) when.value = today(); if (s === 'pending') when.value = ''; save(true); row.className = 's-' + s + ' xcr'; data.clearance.forEach(function (x) { if (x.key === it.key) { x.status = s; x.cleared_on = when.value; } }); segs.forEach(function (b) { b[1].setAttribute('aria-pressed', String(b[0] === s)); }); }
       var segs = [['pending', 'Pending'], ['cleared', 'Cleared'], ['na', 'N/A']].map(function (x) { return [x[0], h('button', { type: 'button', 'class': 'seg k-' + x[0], 'aria-pressed': String(it.status === x[0]), onclick: function () { setStatus(x[0]); } }, x[1])]; });
       when.addEventListener('change', function () { save(); }); rem.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { save(); }, 700); });
@@ -870,7 +901,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
 
     // ----- employee file
     var FST = [['pending', 'Pending'], ['ready', 'Ready'], ['taken', 'Taken'], ['na', 'N/A']];
-    function fileUrl(k) { return '/api/admin/exit/file/' + k + '/attachment'; }
+    function fileUrl(k) { return '/api/admin' + base + '/file/' + k + '/attachment'; }
     function fileCounts() {
       var c = { pending: 0, ready: 0, taken: 0, na: 0 }; data.file.items.forEach(function (x) { c[x.status]++; }); return c;
     }
@@ -897,7 +928,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       function mailto() { location.href = 'mailto:' + encodeURIComponent(to.value) + '?subject=' + encodeURIComponent(it.title + ' - ' + data.case.employee_name) + '&body=' + encodeURIComponent('Dear ' + data.case.employee_name + ',\n\n' + msg.value + '\n\nRegards,\nHuman Resources'); }
       var send = h('button', { type: 'button', onclick: function () {
         send.disabled = true;
-        api('POST', '/exit/file/' + it.key + '/send', { to: to.value, message: msg.value }).then(function (r) { data = r; m.close(); toast('Sent to ' + to.value); paint(); }).catch(function (e) { send.disabled = false; toast(e.message, true); });
+        api('POST', base + '/file/' + it.key + '/send', { to: to.value, message: msg.value }).then(function (r) { data = r; m.close(); toast('Sent to ' + to.value); paint(); }).catch(function (e) { send.disabled = false; toast(e.message, true); });
       } }, 'Send email');
       m = modal('Send ' + it.title, h('div', { 'class': 'mailform' }, h('label', null, 'To', to), h('label', null, 'Message', msg), it.attachment ? h('p', { 'class': 'hint' }, 'Attached: ' + it.attachment.name) : h('p', { 'class': 'hint' }, 'No file attached. The email will carry the message only.')),
         [h('button', { type: 'button', 'class': 'sec', onclick: mailto }, 'Open in my mail app'), h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), send]);
@@ -906,16 +937,16 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var ref = h('input', { type: 'text', value: it.reference, maxlength: 120, placeholder: 'Reference or note', 'aria-label': 'Reference for ' + it.title });
       var rdy = h('input', { type: 'date', value: it.ready_on, 'aria-label': 'Ready on' }), tk = h('input', { type: 'date', value: it.taken_on, 'aria-label': 'Taken on' }), t;
       function save(repaint) { it.reference = ref.value; it.ready_on = rdy.value; it.taken_on = tk.value;
-        api('PUT', '/exit/file/' + it.key, { status: it.status, reference: it.reference, ready_on: it.ready_on, taken_on: it.taken_on }).then(function (r) { it.ready_on = r.ready_on; it.taken_on = r.taken_on; if (repaint) paint(); }).catch(fail); }
+        api('PUT', base + '/file/' + it.key, { status: it.status, reference: it.reference, ready_on: it.ready_on, taken_on: it.taken_on }).then(function (r) { it.ready_on = r.ready_on; it.taken_on = r.taken_on; if (repaint) paint(); }).catch(fail); }
       function setStatus(s) { it.status = s; if (s === 'pending' || s === 'na') { rdy.value = ''; tk.value = ''; } if (s === 'ready') { tk.value = ''; if (!rdy.value) rdy.value = today(); } if (s === 'taken') { if (!tk.value) tk.value = today(); if (!rdy.value) rdy.value = tk.value; } save(true); }
       rdy.addEventListener('change', function () { save(); }); tk.addEventListener('change', function () { save(); }); ref.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { save(); }, 700); });
       var segs = FST.map(function (x) { return h('button', { type: 'button', 'class': 'seg f-' + x[0], 'aria-pressed': String(it.status === x[0]), onclick: function () { setStatus(x[0]); } }, x[1]); });
       var pick = h('input', { type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.docx', 'class': 'hidden', onchange: function () {
         if (!pick.files[0]) return; var fd = new FormData(); fd.append('file', pick.files[0]);
-        api('POST', '/exit/file/' + it.key + '/attachment', fd).then(function (r) { data = r; toast('File attached'); paint(); }).catch(fail); } });
+        api('POST', base + '/file/' + it.key + '/attachment', fd).then(function (r) { data = r; toast('File attached'); paint(); }).catch(fail); } });
       var usable = it.status === 'ready' || it.status === 'taken' || !!it.attachment;
       var acts = h('div', { 'class': 'fa-row noprint' },
-        it.attachment ? h('span', { 'class': 'fchip' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5', 14), h('a', { href: fileUrl(it.key), target: '_blank', rel: 'noopener' }, it.attachment.name), h('button', { type: 'button', 'class': 'x', 'aria-label': 'Remove file', onclick: function () { confirmBox('Remove file', 'Remove the attached file from ' + it.title + '?', 'Remove').then(function (y) { if (y) api('DELETE', '/exit/file/' + it.key + '/attachment').then(function (r) { data = r; paint(); }).catch(fail); }); } }, '×')) : null,
+        it.attachment ? h('span', { 'class': 'fchip' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5', 14), h('a', { href: fileUrl(it.key), target: '_blank', rel: 'noopener' }, it.attachment.name), h('button', { type: 'button', 'class': 'x', 'aria-label': 'Remove file', onclick: function () { confirmBox('Remove file', 'Remove the attached file from ' + it.title + '?', 'Remove').then(function (y) { if (y) api('DELETE', base + '/file/' + it.key + '/attachment').then(function (r) { data = r; paint(); }).catch(fail); }); } }, '×')) : null,
         h('button', { type: 'button', 'class': 'sec sm', onclick: function () { pick.click(); } }, it.attachment ? 'Replace file' : 'Attach file'), pick,
         usable ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { mailDialog(it); } }, 'Send by email') : null,
         usable ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { if (it.attachment) window.open(fileUrl(it.key), '_blank', 'noopener'); else printSlip(it); } }, it.attachment ? 'Open to print' : 'Print slip') : null,
@@ -941,7 +972,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       return out;
     }
 
-    api('GET', '/exit').then(function (r) { data = r; paint(); }).catch(fail);
+    api('GET', base).then(function (r) { data = r; paint(); }).catch(fail);
     return root;
   }
 
@@ -959,7 +990,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     else if (route === 'users') view = users();
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
-    else if (route === 'exit') view = exitDocs(parts[1]);
+    else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList();
     else if (route === 'activity') view = activity();
     else if (route === 'password') view = password();
     else { route = ''; view = dashboard(); }

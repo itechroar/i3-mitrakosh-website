@@ -320,6 +320,13 @@ body:has(.login-wrap){background:#fff}
 .fr.s-taken{box-shadow:inset 3px 0 0 #0d7a6e;padding-left:14px}.fr.s-ready{box-shadow:inset 3px 0 0 #f08a24;padding-left:14px}
 .mailform label{display:block;margin-bottom:12px;font-size:13px}.mailform input,.mailform textarea{width:100%;margin-top:4px}.hidden{display:none}
 @media (max-width:860px){.ftiles{grid-template-columns:1fr}.fr-f{grid-template-columns:1fr}}
+.back{display:inline-block;font-size:13px;color:var(--navy);margin-bottom:6px}
+.elbar{margin:0 0 14px}.elbar input{width:100%;max-width:420px}
+.elist{display:flex;flex-direction:column}.erow{display:grid;grid-template-columns:44px minmax(0,2fr) minmax(0,1.1fr) minmax(0,1.6fr) auto;gap:16px;align-items:center;padding:14px 8px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+.erow:first-child{border-top:0}.erow:hover{background:#f5f8fc}.et b,.et small,.en small,.ep small{display:block}.et small,.en small,.ep small,.el{color:var(--mute);font-size:12.5px}
+.ep .pbar{display:block;height:6px;margin-top:6px}.el{grid-column:2/-1}
+.xempty{text-align:center;padding:40px 10px}
+@media (max-width:860px){.erow{grid-template-columns:44px 1fr;row-gap:6px}.erow>*:nth-child(n+3){grid-column:2}}
 /* printing */
 .sheet{display:none}
 @media print{
