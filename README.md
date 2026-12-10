@@ -9,3 +9,15 @@ Website and admin panel for I3 Mitrakosh Infotech Private Limited. All company d
 | `generator/` | Python scripts that generate the pages (`rebuild.sh`). Only needed to change the design in code. |
 
 Quick start for the admin app: `cd admin-panel && cp .env.example .env`, fill in `DATABASE_URL` and `SESSION_SECRET`, then `npm install && npm run migrate && npm run create-admin && npm start`.
+
+## Screenshots (sample data)
+
+| Admin dashboard | Admin: employee page |
+|---|---|
+| ![Admin dashboard](docs/screenshots/admin-dashboard.png) | ![Admin employee](docs/screenshots/admin-employee.png) |
+
+| Employee sign-in | Employee dashboard |
+|---|---|
+| ![Portal sign-in](docs/screenshots/portal-sign-in.png) | ![Portal dashboard](docs/screenshots/portal-dashboard.png) |
+
+The admin panel and employee portal need Node.js and PostgreSQL (see `admin-panel/README.md`); GitHub Pages serves only `static-site/`.
