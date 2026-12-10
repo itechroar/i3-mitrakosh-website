@@ -21,3 +21,7 @@ Quick start for the admin app: `cd admin-panel && cp .env.example .env`, fill in
 | ![Portal sign-in](docs/screenshots/portal-sign-in.png) | ![Portal dashboard](docs/screenshots/portal-dashboard.png) |
 
 The admin panel and employee portal need Node.js and PostgreSQL (see `admin-panel/README.md`); GitHub Pages serves only `static-site/`.
+
+## Live demo (GitHub Pages)
+
+`static-site/demo/` is a read-only copy of the admin panel and employee dashboard that runs in the browser on sample data (no server, nothing saved): `/demo/`, `/demo/admin/`, `/demo/portal/`.
