@@ -1,5 +1,5 @@
 import glob,re
-from theme import conv
+from theme import conv, themeify_html
 EXTRA='''
 /* mixed, eye-friendly accents */
 #site .hx-sec{background:#f9fafb}#site .hx-sec.hx-alt{background:#eef4f2}#site .hx-strip{background:#f9fafb}
@@ -28,5 +28,11 @@ for f in glob.glob('web/*.html'):
     t=open(f,encoding='utf-8').read()
     t=conv(t)
     if f.endswith('index.html'): t=t.replace('</style>',EXTRA+'</style>',1)
+    t=themeify_html(t)
+    if '<link rel="stylesheet" href="theme.css">' not in t:
+        t=t.replace('</head>','<link rel="stylesheet" href="theme.css"><script src="theme.js" defer></script></head>',1)
     open(f,'w',encoding='utf-8').write(t)
 print('theme applied')
+
+import shutil
+for f in ('theme.css','theme.js'): shutil.copy(f,'web/'+f)
