@@ -25,3 +25,10 @@ The admin panel and employee portal need Node.js and PostgreSQL (see `admin-pane
 ## Live demo (GitHub Pages)
 
 `static-site/demo/` is a read-only copy of the admin panel and employee dashboard that runs in the browser on sample data (no server, nothing saved): `/demo/`, `/demo/admin/`, `/demo/portal/`.
+
+## Downloads
+
+Ready-made packages are in the [`downloads/`](downloads/) folder:
+
+- `I3-Mitrakosh-Website-with-Admin.zip`: website plus the Node.js and PostgreSQL admin panel, departments, employee portal and verification page.
+- `I3-Mitrakosh-Website.zip`: the static website only.
