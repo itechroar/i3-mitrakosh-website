@@ -86,9 +86,9 @@
   }
 
   // ---------- shell
-  var ICO = { exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
+  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
   function icon(d, size) { var w = document.createElement('span'); w.style.display = 'inline-flex'; w.innerHTML = '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; return w.firstChild; }
-  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['users', 'Users', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
+  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
   function shell(route, content) {
     var nav = h('nav', { 'aria-label': 'Admin' });
     NAV.forEach(function (n) {
@@ -96,13 +96,14 @@
       if (n[0] === '#') { nav.appendChild(h('div', { 'class': 'navh' }, n[1])); return; }
       var a = h('a', { href: '#/' + n[0], 'class': route === n[0] ? 'on' : '' }, icon(ICO[n[0]]), h('span', null, n[1]));
       if (n[0] === 'inbox' && state.newCount) a.appendChild(h('span', { 'class': 'badge' }, state.newCount));
+      if (n[0] === 'apps' && state.wfAwait) a.appendChild(h('span', { 'class': 'badge' }, state.wfAwait));
       if (n[0] === 'exit' && state.exitAttn) a.appendChild(h('span', { 'class': 'badge' }, state.exitAttn));
       nav.appendChild(a);
     });
     return h('div', { 'class': 'shell' },
       h('aside', { 'class': 'side' }, h('div', { 'class': 'brand' }, h('i', null, 'I3'), h('span', null, 'I3 Mitrakosh', h('small', null, 'Website admin'))), nav,
         h('div', { 'class': 'who' }, h('b', null, state.user.name), state.user.role === 'admin' ? 'Administrator' : 'Editor',
-          h('div', null, h('a', { href: '../../', target: '_blank', rel: 'noopener', 'class': 'sidelinks' }, 'View website'),
+          h('div', null, h('a', { href: '/', target: '_blank', rel: 'noopener', 'class': 'sidelinks' }, 'View website'),
             h('a', { href: '#/password', 'class': 'sidelinks' }, 'Change password')),
           h('button', { onclick: function () { api('POST', '/logout', {}).then(function () { state.user = null; render(); }); } }, 'Sign out'))),
       h('main', null, content));
@@ -111,6 +112,12 @@
   // ---------- dashboard
   function dashboard() {
     var box = h('div', null, h('h1', null, (function () { var hr = new Date().getHours(); return (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + ', ' + String(state.user.name).split(' ')[0]; })()), h('p', { 'class': 'sub' }, 'What is happening on your website.'));
+    api('GET', '/wf/summary').then(function (s) {
+      state.wfAwait = s.awaiting;
+      var c = h('div', { 'class': 'card' }, h('h2', null, 'Applications and departments', h('a', { href: '#/apps', 'class': 'seeall' }, 'Open')),
+        h('div', { 'class': 'minis' }, [[s.awaiting, 'Waiting for your approval', '#/apps'], [s.in_review, 'With departments', '#/apps'], [s.released, 'Released', '#/apps'], [s.staff_active, 'Department members', '#/depts'], [s.staff_pending, 'Sign-ups to approve', '#/depts']].map(function (x) { return h('a', { 'class': 'mini', href: x[2] }, h('b', null, String(x[0])), h('span', null, x[1])); })));
+      box.insertBefore(c, box.children[3] || null);
+    }).catch(function () {});
     api('GET', '/stats').then(function (s) {
       state.newCount = s.newCount;
       var max = Math.max.apply(null, s.days.map(function (d) { return d.n; }).concat([1]));
@@ -143,7 +150,7 @@
       if (r.file_ready) att.push([30, r.id, r.name, r.file_ready + ' document' + (r.file_ready === 1 ? '' : 's') + ' ready, not collected', 'Waiting for the employee to collect', 'ok']);
     });
     exp.forEach(function (r) { att.push([20, r.id, r.name, 'Registration link expired', 'Create a new link to let them register', 'warn']); });
-    att.sort(function (a, b) { return a[0] - b[0]; }); state.exitAttn = att.length;
+    att.sort(function (a, b) { return a[0] - b[0]; }); state.exitAttn = att.length; api('GET', '/wf/summary').then(function (s) { state.wfAwait = s.awaiting; }).catch(function () {});
     var tile = function (n, l, href) { return h('a', { 'class': 'mini', href: href }, h('b', null, String(n)), h('span', null, l)); };
     var card = h('div', { 'class': 'card' }, h('h2', null, 'Exit and clearance', h('a', { href: '#/exit', 'class': 'seeall' }, 'Open')),
       h('div', { 'class': 'minis' }, tile(rows.length, 'Employees', '#/exit'), tile(waiting.length, 'Waiting to register', '#/exit/registrations'), tile(sub.length, 'Registered', '#/exit/registrations'), tile(open, 'Clearance items open', '#/exit'), tile(ready, 'Documents to collect', '#/exit'), tile(susp.length, 'Suspended accounts', '#/exit/registrations')));
@@ -376,7 +383,7 @@
         h('label', { 'class': 'f' }, 'Fonts', font),
         h('label', { 'class': 'f' }, 'Extra CSS (advanced)', h('small', null, 'Only for someone who knows CSS. Wrong rules can break the layout. Clear the box to remove them.'), css),
         h('div', { 'class': 'bar' }, h('button', { onclick: function () { api('PUT', '/design', { primary: pt.value.trim(), accent: at.value.trim(), font_pair: font.value, custom_css: css.value }).then(function () { toast('Saved. Reload the website to see it.'); }).catch(fail); } }, 'Save design'),
-          h('a', { 'class': 'btn sec', href: '../../', target: '_blank', rel: 'noopener' }, 'View website'),
+          h('a', { 'class': 'btn sec', href: '/', target: '_blank', rel: 'noopener' }, 'View website'),
           h('button', { 'class': 'sec', onclick: function () { pt.value = ''; at.value = ''; font.value = 'modern'; css.value = ''; toast('Press Save to apply the original design'); } }, 'Reset to original'))));
     }).catch(fail);
     return box;
@@ -705,43 +712,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     function letter(kind) {
       if (data.registration.status !== 'submitted') { toast('Submit the registration first. The letters use its details.', true); return; }
-      var d = data, c = d.case, v = d.registration.values, n = d.registration.numbers, lwd = dshort(c.last_working_day), doj = dshort(c.joining_date), nm = c.employee_name, sh;
-      var para = function (t) { return h('p', { 'class': 'lp' }, t); };
-      var blank = function (w) { return h('span', { 'class': 'blank', style: 'min-width:' + (w || 90) + 'px' }); };
-      if (kind === 'relieving-letter') {
-        sh = sheetBase('Relieving Letter', 'Ref: I3/HR/REL/' + n.registration, true);
-        sh.appendChild(h('p', { 'class': 'lp addr' }, nm, h('br'), 'Employee code: ' + c.employee_id, h('br'), v.current_address || ''));
-        sh.appendChild(para('Dear ' + nm + ','));
-        sh.appendChild(para('This is to confirm that you were employed with ' + companyName() + ' as ' + c.designation + ' (' + (v.department || '') + ') from ' + doj + '. You tendered your resignation on ' + dshort(c.resignation_date) + ', and it has been accepted.'));
-        sh.appendChild(para('You are relieved from your duties at the close of business hours on ' + lwd + '. Your full and final settlement will be processed as per company policy and paid to your registered bank account.'));
-        sh.appendChild(para('We thank you for your contribution and wish you success in your future endeavours.'));
-        sh.appendChild(para('Yours sincerely,')); sh.appendChild(sign('Authorised signatory', v.hr_contact || 'Human Resources'));
-      } else if (kind === 'experience-letter') {
-        sh = sheetBase('Experience Certificate', 'Ref: I3/HR/EXP/' + n.registration, true);
-        sh.appendChild(para('To whom it may concern,'));
-        sh.appendChild(para('This is to certify that ' + nm + ' (Employee code ' + c.employee_id + ') worked with ' + companyName() + ' from ' + doj + ' to ' + lwd + ', a period of ' + (d.tenure ? d.tenure.text : '') + '. At the time of leaving, the employee held the position of ' + c.designation + ' in the ' + (v.department || '') + ' department' + (v.employment_type ? ' as a ' + v.employment_type.toLowerCase() + ' employee' : '') + '.'));
-        sh.appendChild(h('p', { 'class': 'lp' }, 'Responsibilities and skills (HR to complete): ', blank(260)));
-        sh.appendChild(h('p', { 'class': 'lp' }, 'Conduct during employment (HR to complete): ', blank(220)));
-        sh.appendChild(para('We wish ' + nm + ' all the best.')); sh.appendChild(sign('Authorised signatory', v.hr_contact || 'Human Resources'));
-      } else if (kind === 'no-dues') {
-        sh = sheetBase('No Dues Certificate', 'Ref: I3/HR/NDC/' + n.registration, true);
-        sh.appendChild(para('This is to certify that ' + nm + ' (Employee code ' + c.employee_id + ', ' + c.designation + ') has returned the items and completed the clearance below as of ' + dshort(today()) + '. The last working day is ' + lwd + '.'));
-        sh.appendChild(h('table', { 'class': 'lt' }, h('tr', null, ['Department', 'Item', 'Status', 'Date', 'Sign-off'].map(function (x) { return h('th', null, x); })),
-          d.clearance.map(function (it) { return h('tr', null, h('td', null, it.owner), h('td', null, it.title), h('td', null, it.status === 'cleared' ? 'Cleared' : it.status === 'na' ? 'Not applicable' : 'Pending'), h('td', null, it.cleared_on ? dshort(it.cleared_on) : ''), h('td', { 'class': 'sig' })); })));
-        sh.appendChild(sign('HR head', ''));
-      } else {
-        sh = sheetBase('Full and Final Settlement Statement', 'Ref: I3/PAY/FNF/' + n.registration, true);
-        sh.appendChild(h('table', { 'class': 'lt kv2' }, [['Employee', nm + ' (' + c.employee_id + ')'], ['Designation', c.designation], ['Date of joining', doj], ['Last working day', lwd], ['Notice arrangement', v.notice_option || ''], ['Leave balance (estimate)', v.leave_balance_days !== '' && v.leave_balance_days != null ? v.leave_balance_days + ' days' : ''],
-          ['Salary account', (v.bank_name || '') + (v.account_last4 ? ' ••••' + v.account_last4 : '') + (v.ifsc ? ' · ' + v.ifsc : '')]].map(function (r) { return h('tr', null, h('th', null, r[0]), h('td', null, r[1])); })));
-        var money = function (title, rows) { return h('table', { 'class': 'lt' }, h('tr', null, h('th', null, title), h('th', { 'class': 'amt' }, 'Amount (₹)')), rows.map(function (r) { return h('tr', null, h('td', null, r), h('td', { 'class': 'amt' })); })); };
-        sh.appendChild(money('Earnings', ['Salary up to the last working day', 'Leave encashment', 'Bonus or incentive', 'Reimbursements', 'Other payments']));
-        sh.appendChild(money('Deductions', ['Provident fund', 'Professional tax', 'Income tax (TDS)', 'Notice period shortfall', 'Advances and other recoveries']));
-        sh.appendChild(h('table', { 'class': 'lt total' }, h('tr', null, h('th', null, 'Net amount payable'), h('td', { 'class': 'amt' }))));
-        sh.appendChild(h('p', { 'class': 'lp small' }, 'Amounts are to be filled in by Payroll. This template only collects the details already on file.'));
-        sh.appendChild(sign('Payroll and Finance', ''));
-      }
-      sh.appendChild(h('p', { 'class': 'sh-foot' }, 'Draft prepared from the exit registration. The company issues the official document; compare it with that copy.'));
-      printSheet(sh);
+      api('GET', '/wf/letter/' + eid).then(function (L) { var t = (I3Letters.KINDS[kind] || { t: kind }).t; showLetter(kind, L, t); }).catch(fail);
     }
 
     function portalCard() {
@@ -1072,12 +1043,208 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
   }
 
   // ---------- router
+  // ---------- departments, staff and applications
+  function dd(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function ddt(s) { if (!s) return ''; var d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function kb(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  var RST = { in_review: ['With departments', 'in_progress'], awaiting_admin: ['Needs your approval', 'new'], released: ['Released', 'done'], rejected: ['Returned', 'bad'], cancelled: ['Cancelled', ''] };
+  var AST = { pending: ['Waiting', ''], approved: ['Approved', 'ok'], rejected: ['Returned', 'bad'] };
+  function chipsOf(ap) { return h('span', { 'class': 'wf-chips' }, ap.map(function (a) { return h('span', { 'class': 'pill ' + (AST[a.status][1] || ''), title: a.dept_name + ': ' + AST[a.status][0] }, a.dept_name + ' · ' + AST[a.status][0]); })); }
+  function staffLink(kind, token) { return location.origin + '/staff/#/' + kind + '/' + token; }
+
+  // image gallery picker: choose a saved image or upload a new one
+  function pickImage(done) {
+    var grid = h('div', { 'class': 'media pick' }), file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', style: 'display:none' }), m;
+    function load() {
+      api('GET', '/media').then(function (list) {
+        clear(grid);
+        if (!list.length) grid.appendChild(h('div', { 'class': 'empty' }, 'The gallery is empty. Upload the first image.'));
+        list.forEach(function (i) { grid.appendChild(h('figure', null, h('button', { type: 'button', 'class': 'pickbtn', 'aria-label': 'Use ' + i.original, onclick: function () { m.close(); done(i.url); } }, h('img', { src: i.url, alt: i.original, loading: 'lazy' })), h('figcaption', null, i.original))); });
+      }).catch(fail);
+    }
+    file.addEventListener('change', function () { var f = file.files[0]; if (!f) return; var fd = new FormData(); fd.append('file', f); api('POST', '/media', fd).then(function () { toast('Added to the gallery'); load(); }).catch(fail); file.value = ''; });
+    m = modal('Choose from the gallery', h('div', null, file, h('p', { 'class': 'hint' }, 'Click an image to use it. New uploads are saved in the gallery for later.'), h('button', { type: 'button', 'class': 'sec sm', onclick: function () { file.click(); } }, 'Upload a new image'), grid),
+      [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel')], true);
+    load();
+  }
+
+  function letterheadDialog(done) {
+    api('GET', '/wf/letterhead').then(function (L) {
+      var f = {}, img = {};
+      function inp(k, label, ph) { f[k] = h('input', { type: 'text', value: L[k] || '', placeholder: ph || '', maxlength: 200 }); return h('label', null, label, f[k]); }
+      function picker(k, label, hint) {
+        var prev = h('div', { 'class': 'lh-prev' }); img[k] = L[k] || '';
+        function paint() { clear(prev); prev.appendChild(img[k] ? h('img', { src: img[k], alt: label }) : h('span', null, 'None')); }
+        paint();
+        return h('div', { 'class': 'lh-img' }, h('b', null, label), h('small', null, hint), prev, h('div', { 'class': 'row2' }, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { pickImage(function (u) { img[k] = u; paint(); }); } }, 'Choose from gallery'), h('button', { type: 'button', 'class': 'sec sm', onclick: function () { img[k] = ''; paint(); } }, 'Remove')));
+      }
+      var body = h('div', { 'class': 'lh' }, h('p', { 'class': 'hint' }, 'These details appear on every letter and certificate. The employee details are filled in automatically from the registration.'),
+        h('div', { 'class': 'two' }, inp('company', 'Company name'), inp('cin', 'CIN or registration number')), inp('address', 'Address'),
+        h('div', { 'class': 'two' }, inp('phone', 'Phone'), inp('email', 'Email')), h('div', { 'class': 'two' }, inp('website', 'Website'), inp('place', 'Place of issue')),
+        h('div', { 'class': 'two' }, inp('signatory', 'Signatory name'), inp('title', 'Signatory designation')),
+        h('div', { 'class': 'lh-imgs' }, picker('logo', 'Logo', 'Square or wide, PNG works best'), picker('signature', 'Signature', 'On a white or clear background'), picker('seal', 'Company seal', 'Round, on a white or clear background')));
+      var m = modal('Letterhead and signature', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () {
+        var p = {}; Object.keys(f).forEach(function (k) { p[k] = f[k].value; }); ['logo', 'signature', 'seal'].forEach(function (k) { p[k] = img[k]; });
+        api('PUT', '/wf/letterhead', p).then(function () { m.close(); toast('Letterhead saved'); if (done) done(); }).catch(fail); } }, 'Save')], true);
+    }).catch(fail);
+  }
+
+  function showLetter(kind, d, title) {
+    var wrap = h('div', { 'class': 'lprev' }), final = false;
+    function paint() { clear(wrap); wrap.appendChild(I3Letters.build(kind, d, { draft: !final, title: title })); }
+    paint();
+    var m = modal(title || 'Document preview', wrap, [
+      h('button', { type: 'button', 'class': 'sec', onclick: function () { letterheadDialog(function () { m.close(); toast('Open the document again to see the new letterhead'); }); } }, 'Letterhead'),
+      h('button', { type: 'button', 'class': 'sec', onclick: function () { final = false; paint(); I3Letters.print(wrap.firstChild); } }, 'Print draft'),
+      h('button', { type: 'button', onclick: function () { final = true; paint(); I3Letters.print(wrap.firstChild); } }, 'Print final'),
+      h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Close')], true);
+    m.box && m.box.classList.add('xwide');
+  }
+
+  // ----- departments
+  function depts() {
+    var root = h('div', null), meta, staffList = [];
+    function load() {
+      Promise.all([api('GET', '/wf/meta'), api('GET', '/wf/departments'), api('GET', '/wf/staff')]).then(function (r) { meta = r[0]; staffList = r[2]; paint(r[1]); }).catch(fail);
+    }
+    function tempDialog(pw, title) { var m = modal(title || 'Temporary password', h('div', null, h('p', null, 'Give this to the member. It is shown only once, and they should change it after signing in.'), h('div', { 'class': 'tempbox' }, h('b', null, pw))), [h('button', { type: 'button', 'class': 'sec', onclick: function () { copyText(pw, 'Password copied'); } }, 'Copy'), h('button', { type: 'button', onclick: function () { m.close(); } }, 'Done')]); }
+    function linkDialog(url, title) { var i = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Link' }); i.addEventListener('focus', function () { i.select(); }); var m = modal(title, h('div', null, h('p', null, 'Send this private link to the member. It works once and expires in 14 days.'), i), [h('button', { type: 'button', 'class': 'sec', onclick: function () { copyText(url, 'Link copied'); } }, 'Copy link'), h('button', { type: 'button', onclick: function () { m.close(); } }, 'Done')]); }
+    function deptForm(d) {
+      d = d || { name: '', description: '', doc_keys: [], clr_owners: [], signup_open: false, active: true };
+      var name = h('input', { type: 'text', value: d.name, maxlength: 60 }), desc = h('input', { type: 'text', value: d.description, maxlength: 300, placeholder: 'What this department handles' });
+      var docs = {}, owners = {}, open = h('input', { type: 'checkbox' }), act = h('input', { type: 'checkbox' });
+      open.checked = !!d.signup_open; act.checked = d.active !== false;
+      var groups = meta.groups.map(function (g) {
+        return h('fieldset', { 'class': 'chk' }, h('legend', null, g), meta.items.filter(function (i) { return i.group === g; }).map(function (i) { var c = h('input', { type: 'checkbox' }); c.checked = d.doc_keys.indexOf(i.key) > -1; docs[i.key] = c; return h('label', { 'class': 'cb' }, c, i.title); }));
+      });
+      var own = h('fieldset', { 'class': 'chk' }, h('legend', null, 'Clearance items this department signs off'), meta.owners.map(function (o) { var c = h('input', { type: 'checkbox' }); c.checked = d.clr_owners.indexOf(o) > -1; owners[o] = c; return h('label', { 'class': 'cb' }, c, o); }));
+      var body = h('div', null, h('label', null, 'Department name', name), h('label', null, 'Description', desc),
+        h('p', { 'class': 'hint' }, 'Choose the documents this department approves. When an employee applies for one of them, it reaches this department automatically.'), groups, own,
+        h('label', { 'class': 'cb' }, open, 'Let people request an account from the department sign-up page (you approve each one)'), h('label', { 'class': 'cb' }, act, 'Department is active'));
+      var m = modal(d.id ? 'Edit department' : 'New department', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () {
+        var p = { name: name.value, description: desc.value, signup_open: open.checked, active: act.checked, doc_keys: Object.keys(docs).filter(function (k) { return docs[k].checked; }), clr_owners: Object.keys(owners).filter(function (k) { return owners[k].checked; }) };
+        api(d.id ? 'PUT' : 'POST', '/wf/departments' + (d.id ? '/' + d.id : ''), p).then(function () { m.close(); toast('Saved'); load(); }).catch(fail); } }, 'Save')], true);
+    }
+    function memberForm(dept, s) {
+      var name = h('input', { type: 'text', value: s ? s.name : '', maxlength: 80 }), email = h('input', { type: 'email', value: s ? s.email : '', maxlength: 200, disabled: !!s });
+      var role = h('select', null, Object.keys(meta.roles).map(function (k) { var o = h('option', { value: k }, meta.roles[k]); if (s && s.role === k) o.selected = true; return o; }));
+      var dsel = h('select', null, depList.map(function (x) { var o = h('option', { value: x.id }, x.name); if ((s ? s.dept_id : dept.id) === x.id) o.selected = true; return o; }));
+      var mode = h('select', null, h('option', { value: 'invite' }, 'Send a private registration link'), h('option', { value: 'password' }, 'Create the login now with a temporary password'));
+      var body = h('div', null, h('label', null, 'Name', name), h('label', null, 'Email', email), h('label', null, 'Department', dsel), h('label', null, 'Role', role),
+        h('p', { 'class': 'hint' }, 'Head: approves, uploads, manages the team. Approver: approves and uploads. Member: prepares and uploads, cannot approve. Viewer: read only.'), s ? null : h('label', null, 'How do they get access?', mode));
+      var m = modal(s ? 'Edit member' : 'Add a department member', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () {
+        var p = { name: name.value, email: email.value, role: role.value, dept_id: parseInt(dsel.value, 10), mode: mode.value };
+        api(s ? 'PUT' : 'POST', '/wf/staff' + (s ? '/' + s.id : ''), p).then(function (r) { m.close(); load(); if (!s && r.invite_token) linkDialog(staffLink('join', r.invite_token), 'Registration link'); else if (!s && r.temp_password) tempDialog(r.temp_password); else toast('Saved'); }).catch(fail); } }, s ? 'Save' : 'Add member')]);
+    }
+    var depList = [];
+    function staffAct(s, action, okMsg) { api('POST', '/wf/staff/' + s.id + '/action', { action: action }).then(function (r) { load(); if (r.temp_password) tempDialog(r.temp_password); else if (r.invite_token) linkDialog(staffLink('join', r.invite_token), 'New registration link'); else toast(okMsg); }).catch(fail); }
+    function staffRow(s) {
+      var st = { pending: ['Waiting for approval', 'new'], invited: ['Invited', 'in_progress'], active: ['Active', 'done'], suspended: ['Suspended', 'bad'] }[s.status];
+      var b = [];
+      if (s.status === 'pending') b.push(h('button', { type: 'button', 'class': 'sm', onclick: function () { staffAct(s, 'approve', 'Approved'); } }, 'Approve'));
+      if (s.status === 'active') b.push(h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Suspend ' + s.name + '?', 'They are signed out and cannot sign in until you activate them.', 'Suspend').then(function (y) { if (y) staffAct(s, 'suspend', 'Suspended'); }); } }, 'Suspend'));
+      if (s.status === 'suspended') b.push(h('button', { type: 'button', 'class': 'sm', onclick: function () { staffAct(s, 'activate', 'Activated'); } }, 'Activate'));
+      b.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { memberForm(null, s); } }, 'Edit'));
+      b.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { staffAct(s, 'invite', ''); } }, 'New link'));
+      b.push(h('button', { type: 'button', 'class': 'sec sm', onclick: function () { confirmBox('Reset the password?', 'A new temporary password is created and they are signed out.', 'Reset').then(function (y) { if (y) staffAct(s, 'reset', ''); }); } }, 'Reset password'));
+      b.push(h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Remove ' + s.name + '?', 'Their login is deleted. Past approvals stay on record.', 'Remove').then(function (y) { if (y) api('DELETE', '/wf/staff/' + s.id).then(function () { toast('Removed'); load(); }).catch(fail); }); } }, 'Remove'));
+      return h('tr', null, h('td', null, h('b', null, s.name), h('small', { 'class': 'blk' }, s.email)), h('td', null, meta.roles[s.role]), h('td', null, h('span', { 'class': 'tag ' + st[1] }, st[0]), h('small', { 'class': 'blk' }, s.registered_via === 'signup' ? 'Requested an account' : s.registered_via === 'invite' ? 'Joined by link' : 'Added by admin')), h('td', { 'class': 'wf-acts' }, b));
+    }
+    function deptCard(d) {
+      var members = staffList.filter(function (s) { return s.dept_id === d.id; });
+      var fileIn = h('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg,.docx', style: 'display:none', onchange: function () { var f = fileIn.files[0]; if (!f) return; var fd = new FormData(); fd.append('file', f); api('POST', '/wf/departments/' + d.id + '/files', fd).then(function () { toast('Uploaded'); load(); }).catch(fail); fileIn.value = ''; } });
+      var card = h('div', { 'class': 'card wf-dept' + (d.active ? '' : ' off') },
+        h('div', { 'class': 'wf-dh' }, h('div', null, h('h2', { style: 'border:0;padding:0;margin:0' }, d.name, d.active ? null : h('span', { 'class': 'pill' }, 'Inactive')), h('p', { 'class': 'sub', style: 'margin:4px 0 0' }, d.description || 'No description')),
+          h('div', { 'class': 'xacts' }, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { deptForm(d); } }, 'Edit'), h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Delete ' + d.name + '?', 'Its members, approvals and files are deleted. Open applications must be finished first.', 'Delete department').then(function (y) { if (y) api('DELETE', '/wf/departments/' + d.id).then(function () { toast('Deleted'); load(); }).catch(fail); }); } }, 'Delete'))),
+        h('div', { 'class': 'minis' }, [[d.open_items, 'Waiting for approval'], [d.staff_active, 'Active members'], [d.staff_pending, 'Sign-ups to approve'], [d.doc_keys.length, 'Documents handled'], [d.clr_owners.length, 'Clearance areas']].map(function (x) { return h('div', { 'class': 'mini' }, h('b', null, String(x[0])), h('span', null, x[1])); })),
+        h('p', { 'class': 'hint' }, 'Handles: ', d.doc_keys.length ? d.doc_keys.map(function (k) { var i = meta.items.filter(function (x) { return x.key === k; })[0]; return i ? i.title : k; }).join(', ') : 'no documents', d.clr_owners.length ? '. Clearance: ' + d.clr_owners.join(', ') : ''),
+        d.signup_open ? h('p', { 'class': 'hint' }, 'Open sign-up page: ', h('a', { href: location.origin + '/staff/#/signup/' + d.slug, target: '_blank', rel: 'noopener' }, location.origin + '/staff/#/signup/' + d.slug), ' ', h('button', { type: 'button', 'class': 'sec sm', onclick: function () { copyText(location.origin + '/staff/#/signup/' + d.slug, 'Link copied'); } }, 'Copy')) : h('p', { 'class': 'hint' }, 'Open sign-up is off. Add members yourself or turn it on in Edit.'),
+        h('div', { 'class': 'wf-sub' }, h('b', null, 'Members'), h('button', { type: 'button', 'class': 'sm', onclick: function () { memberForm(d); } }, 'Add member')),
+        members.length ? h('div', { 'class': 'tblwrap' }, h('table', { 'class': 'tbl' }, h('thead', null, h('tr', null, ['Member', 'Role', 'Status', ''].map(function (x) { return h('th', null, x); }))), h('tbody', null, members.map(staffRow)))) : h('p', { 'class': 'empty' }, 'No members yet.'),
+        h('div', { 'class': 'wf-sub' }, h('b', null, 'Shared files'), fileIn, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { fileIn.click(); } }, 'Upload a file')),
+        d.files.length ? h('ul', { 'class': 'wf-files' }, d.files.map(function (f) { return fileLi(f, '/wf/departments/' + d.id + '/files/' + f.id, load); })) : h('p', { 'class': 'hint' }, 'PDF, PNG, JPG or Word, up to 5 MB each. Everyone in the department can see these.'));
+      return card;
+    }
+    function paint(list) {
+      depList = list; clear(root);
+      root.appendChild(h('div', { 'class': 'xhead' }, h('div', null, h('h1', null, 'Departments'), h('p', { 'class': 'sub' }, 'Each department has its own sign-in and dashboard. Applications reach the right department automatically, and come to you once every department has approved.')),
+        h('button', { type: 'button', onclick: function () { deptForm(); } }, 'New department')));
+      if (!list.length) root.appendChild(h('div', { 'class': 'empty' }, 'No departments yet. Create the first one.'));
+      list.forEach(function (d) { root.appendChild(deptCard(d)); });
+    }
+    load(); return root;
+  }
+  function fileLi(f, delUrl, reload) {
+    return h('li', null, h('a', { href: '/api/admin/wf/files/' + f.id, target: '_blank', rel: 'noopener' }, f.file_name), h('small', null, ' ' + kb(f.size) + ' · ' + f.by_name + ' · ' + ddt(f.created_at)),
+      delUrl ? h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Delete this file?', f.file_name, 'Delete').then(function (y) { if (y) api('DELETE', delUrl).then(function () { toast('Deleted'); reload(); }).catch(fail); }); } }, 'Delete') : null);
+  }
+
+  // ----- applications (document requests)
+  function applications() {
+    var root = h('div', null), filter = 'awaiting_admin', all = [];
+    var TABS = [['awaiting_admin', 'Needs your approval'], ['in_review', 'With departments'], ['rejected', 'Returned'], ['released', 'Released'], ['', 'All']];
+    function load() { api('GET', '/wf/requests').then(function (l) { all = l; state.wfAwait = l.filter(function (x) { return x.status === 'awaiting_admin'; }).length; paint(); }).catch(fail); }
+    function detail(id) {
+      api('GET', '/wf/requests/' + id).then(function (r) {
+        var q = r.request, L = r.letter, E = L.employee, body = h('div', { 'class': 'wf-detail' });
+        function reload() { m.close(); detail(id); load(); }
+        body.appendChild(h('div', { 'class': 'wf-sum' }, h('div', null, h('b', null, E.name), h('small', { 'class': 'blk' }, [E.code, E.designation, E.department].filter(Boolean).join(' · '))), h('span', { 'class': 'tag ' + RST[q.status][1] }, RST[q.status][0])));
+        body.appendChild(h('p', null, h('b', null, q.title), ' applied on ' + dd(q.created_at) + (q.created_by === 'admin' ? ' (entered by admin)' : ''), q.reason ? ': “' + q.reason + '”' : '.'));
+        body.appendChild(h('h3', null, 'Department approvals'));
+        body.appendChild(q.approvals.length ? h('ul', { 'class': 'wf-tl' }, q.approvals.map(function (a) {
+          return h('li', { 'class': a.status }, h('div', null, h('b', null, a.dept_name), ' ', h('span', { 'class': 'pill ' + (AST[a.status][1] || '') }, AST[a.status][0]), a.decided_at ? h('small', null, ' ' + ddt(a.decided_at) + ' · ' + a.decided_by) : null, a.note ? h('div', { 'class': 'hint' }, '“' + a.note + '”') : null),
+            h('div', { 'class': 'xacts' }, ['approved', 'rejected', 'pending'].filter(function (s) { return s !== a.status; }).map(function (s) { return h('button', { type: 'button', 'class': 'sec sm', title: 'Override this department', onclick: function () { api('PUT', '/wf/requests/' + id + '/approvals/' + a.dept_id, { status: s, note: s === 'pending' ? '' : 'Set by admin' }).then(reload).catch(fail); } }, s === 'approved' ? 'Mark approved' : s === 'rejected' ? 'Return' : 'Reset'); })));
+        })) : h('p', { 'class': 'hint' }, 'No department handles this document, so it came straight to you.'));
+        body.appendChild(h('h3', null, 'Files'));
+        var fin = h('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg,.docx', style: 'display:none', onchange: function () { var f = fin.files[0]; if (!f) return; var fd = new FormData(); fd.append('file', f); api('POST', '/wf/requests/' + id + '/files', fd).then(function () { toast('Uploaded'); reload(); }).catch(fail); fin.value = ''; } });
+        body.appendChild(q.files.length ? h('ul', { 'class': 'wf-files' }, q.files.map(function (f) { return fileLi(f, '/wf/requests/' + id + '/files/' + f.id, reload); })) : h('p', { 'class': 'hint' }, 'No files attached.'));
+        body.appendChild(h('div', { 'class': 'xacts' }, fin, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { fin.click(); } }, 'Upload a file'),
+          I3Letters.hasFields(q.doc_key) ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { I3Letters.openEditor(q.doc_key, q.data, function (dd2) { return api('PUT', '/wf/requests/' + id + '/data', { data: dd2 }).then(function () { toast('Details saved'); reload(); }); }); } }, 'Document details') : null,
+          I3Letters.hasTemplate(q.doc_key) ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { showLetter(q.doc_key, L, q.title); } }, 'Preview the document') : null,
+          h('a', { 'class': 'btn sm sec', href: '#/exit/' + q.emp_id + '/overview', onclick: function () { m.close(); } }, 'Open employee record')));
+        var note = h('input', { type: 'text', maxlength: 500, placeholder: 'Note for the employee (optional)', value: q.admin_note || '' });
+        body.appendChild(q.status === 'released' ? h('p', { 'class': 'hint' }, 'Released by ' + q.decided_by + ' on ' + dd(q.decided_at) + '. It now shows in the employee dashboard.') : h('label', null, 'Your decision note', note));
+        var btns = [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Close')];
+        btns.unshift(h('button', { type: 'button', 'class': 'danger', onclick: function () { confirmBox('Delete this application?', 'It and its files are removed for good.', 'Delete').then(function (y) { if (y) api('DELETE', '/wf/requests/' + id).then(function () { m.close(); toast('Deleted'); load(); }).catch(fail); }); } }, 'Delete'));
+        if (q.status !== 'released' && q.status !== 'cancelled') {
+          if (q.status !== 'rejected') btns.push(h('button', { type: 'button', 'class': 'danger', onclick: function () { api('POST', '/wf/requests/' + id + '/decision', { decision: 'reject', note: note.value }).then(function () { toast('Returned to the employee'); reload(); }).catch(fail); } }, 'Reject'));
+          btns.push(h('button', { type: 'button', 'class': 'sec', onclick: function () { api('POST', '/wf/requests/' + id + '/decision', { decision: 'reopen' }).then(function () { toast('Sent back to the departments'); reload(); }).catch(fail); } }, 'Send back to departments'));
+          btns.push(h('button', { type: 'button', onclick: function () {
+            var go = function (ov) { api('POST', '/wf/requests/' + id + '/decision', { decision: 'approve', note: note.value, override: ov }).then(function () { toast('Approved and released to the employee'); reload(); }).catch(fail); };
+            if (q.status === 'awaiting_admin') go(false); else confirmBox('Release without every approval?', 'Some departments have not approved yet. This overrides them.', 'Release anyway').then(function (y) { if (y) go(true); }); } }, 'Approve and release'));
+        }
+        var m = modal('Application #' + q.id, body, btns, true);
+      }).catch(fail);
+    }
+    function newApp() {
+      Promise.all([api('GET', '/exit/employees'), api('GET', '/wf/meta')]).then(function (r) {
+        var emp = h('select', null, r[0].map(function (e) { return h('option', { value: e.id }, e.name + (e.code ? ' (' + e.code + ')' : '')); })), doc = h('select', null, r[1].items.map(function (i) { return h('option', { value: i.key }, i.title); })), why = h('input', { type: 'text', maxlength: 500, placeholder: 'Reason (optional)' });
+        var m = modal('New application for an employee', h('div', null, h('label', null, 'Employee', emp), h('label', null, 'Document', doc), h('label', null, 'Reason', why)), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () { api('POST', '/wf/requests', { emp_id: parseInt(emp.value, 10), doc_key: doc.value, reason: why.value }).then(function () { m.close(); toast('Application created and sent to the departments'); load(); }).catch(fail); } }, 'Create')]);
+      }).catch(fail);
+    }
+    function paint() {
+      clear(root);
+      root.appendChild(h('div', { 'class': 'xhead' }, h('div', null, h('h1', null, 'Applications'), h('p', { 'class': 'sub' }, 'Document applications from employees. They go to the departments first, then appear here for your approval.')),
+        h('div', { 'class': 'xacts' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { letterheadDialog(); } }, 'Letterhead and signature'), h('button', { type: 'button', onclick: newApp }, 'New application'))));
+      root.appendChild(h('nav', { 'class': 'xtabs', 'aria-label': 'Filter' }, TABS.map(function (t) {
+        var n = t[0] ? all.filter(function (x) { return x.status === t[0]; }).length : all.length;
+        return h('a', { href: 'javascript:void 0', 'class': filter === t[0] ? 'on' : '', onclick: function (e) { e.preventDefault(); filter = t[0]; paint(); } }, t[1], h('span', { 'class': 'pill' }, String(n)));
+      })));
+      var rows = all.filter(function (x) { return !filter || x.status === filter; });
+      if (!rows.length) { root.appendChild(h('div', { 'class': 'empty' }, filter === 'awaiting_admin' ? 'Nothing is waiting for your approval.' : 'No applications here.')); return; }
+      root.appendChild(h('div', { 'class': 'tblwrap card' }, h('table', { 'class': 'tbl' }, h('thead', null, h('tr', null, ['Employee', 'Document', 'Departments', 'Status', 'Applied'].map(function (x) { return h('th', null, x); }))),
+        h('tbody', null, rows.map(function (q) { return h('tr', { 'class': 'clk', tabindex: '0', onclick: function () { detail(q.id); }, onkeydown: function (e) { if (e.key === 'Enter') detail(q.id); } },
+          h('td', null, h('b', null, q.employee_name), h('small', { 'class': 'blk' }, q.emp_code || '')), h('td', null, q.title), h('td', null, q.approvals.length ? chipsOf(q.approvals) : h('small', null, 'Direct to admin')), h('td', null, h('span', { 'class': 'tag ' + RST[q.status][1] }, RST[q.status][0])), h('td', null, dd(q.created_at))); })))));
+    }
+    load(); return root;
+  }
+
   function render() {
     clear(app);
     if (!state.user) { app.appendChild(loginView()); return; }
     var parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var route = parts[0], view;
-    if (state.user.role !== 'admin' && ['users', 'settings', 'activity', 'design', 'exit'].indexOf(route) > -1) route = '';
+    if (state.user.role !== 'admin' && ['users', 'settings', 'activity', 'design', 'exit', 'depts', 'apps'].indexOf(route) > -1) route = '';
     if (route === 'inbox') view = inbox();
     else if (route === 'pages') view = pages(parts[1], parts[2]);
     else if (route === 'company') view = company();
@@ -1086,6 +1253,8 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
     else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList(parts[1]);
+    else if (route === 'depts') view = depts();
+    else if (route === 'apps') view = applications();
     else if (route === 'activity') view = activity();
     else if (route === 'password') view = password();
     else { route = ''; view = dashboard(); }

@@ -712,7 +712,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     function letter(kind) {
       if (data.registration.status !== 'submitted') { toast('Submit the registration first. The letters use its details.', true); return; }
-      api('GET', '/wf/letter/' + eid).then(function (L) { var t = (I3Letters.KINDS[kind] || [kind])[0]; showLetter(kind, L, t); }).catch(fail);
+      api('GET', '/wf/letter/' + eid).then(function (L) { var t = (I3Letters.KINDS[kind] || { t: kind }).t; showLetter(kind, L, t); }).catch(fail);
     }
 
     function portalCard() {
@@ -1199,6 +1199,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
         var fin = h('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg,.docx', style: 'display:none', onchange: function () { var f = fin.files[0]; if (!f) return; var fd = new FormData(); fd.append('file', f); api('POST', '/wf/requests/' + id + '/files', fd).then(function () { toast('Uploaded'); reload(); }).catch(fail); fin.value = ''; } });
         body.appendChild(q.files.length ? h('ul', { 'class': 'wf-files' }, q.files.map(function (f) { return fileLi(f, '/wf/requests/' + id + '/files/' + f.id, reload); })) : h('p', { 'class': 'hint' }, 'No files attached.'));
         body.appendChild(h('div', { 'class': 'xacts' }, fin, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { fin.click(); } }, 'Upload a file'),
+          I3Letters.hasFields(q.doc_key) ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { I3Letters.openEditor(q.doc_key, q.data, function (dd2) { return api('PUT', '/wf/requests/' + id + '/data', { data: dd2 }).then(function () { toast('Details saved'); reload(); }); }); } }, 'Document details') : null,
           I3Letters.hasTemplate(q.doc_key) ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { showLetter(q.doc_key, L, q.title); } }, 'Preview the document') : null,
           h('a', { 'class': 'btn sm sec', href: '#/exit/' + q.emp_id + '/overview', onclick: function () { m.close(); } }, 'Open employee record')));
         var note = h('input', { type: 'text', maxlength: 500, placeholder: 'Note for the employee (optional)', value: q.admin_note || '' });

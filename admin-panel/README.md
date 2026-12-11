@@ -28,6 +28,8 @@ Changes appear on the live site straight away. The original page files in `site/
 - **Uploads**: every application and every department has a file space (PDF, PNG, JPG, Word; 5 MB). Files are stored in `private/workflow/`, not publicly served.
 - **Letterhead**: admin > Applications > Letterhead and signature (logo, seal, signature picked from the image gallery or uploaded).
 - **Colours**: the floating Colours button switches between palettes on every page.
+- **Document details**: for payslips, offer letters, settlement statements and similar, the issuing department or admin fills in the amounts and dates (Application > Document details). Totals and amounts in words are worked out automatically.
+- **Verification**: every released document carries a QR code and a code like `I3V-000012-9F3A1C`. Anyone can check it at `/verify/` (it shows only the document type, first name, company and date).
 - Optional env: `STAFF_LOGIN_LIMIT`, `PORTAL_LOGIN_LIMIT`.
 
 ## Set up

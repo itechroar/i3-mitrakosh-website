@@ -92,7 +92,7 @@ async function shape(rows) {
   const ids = rows.map((r) => r.id);
   const ap = {}; if (ids.length) (await q('SELECT a.*, d.name AS dept_name FROM request_approvals a JOIN departments d ON d.id = a.dept_id WHERE a.request_id = ANY($1) ORDER BY d.name', [ids])).rows.forEach((a) => { (ap[a.request_id] = ap[a.request_id] || []).push({ dept_id: a.dept_id, dept_name: a.dept_name, status: a.status, note: a.note, decided_by: a.decided_by, decided_at: a.decided_at }); });
   const fl = await filesOf('request', ids);
-  return rows.map((r) => ({ id: r.id, emp_id: r.emp_id, employee_name: r.employee_name, emp_code: r.emp_code, doc_key: r.doc_key, title: itemTitle(r.doc_key), reason: r.reason, status: r.status, admin_note: r.admin_note, decided_by: r.decided_by, decided_at: r.decided_at, created_at: r.created_at, created_by: r.created_by, approvals: ap[r.id] || [], files: fl[r.id] || [] }));
+  return rows.map((r) => ({ id: r.id, emp_id: r.emp_id, employee_name: r.employee_name, emp_code: r.emp_code, doc_key: r.doc_key, title: itemTitle(r.doc_key), reason: r.reason, status: r.status, admin_note: r.admin_note, decided_by: r.decided_by, decided_at: r.decided_at, created_at: r.created_at, created_by: r.created_by, data: r.data || {}, approvals: ap[r.id] || [], files: fl[r.id] || [] }));
 }
 const REQ_SQL = 'SELECT r.*, c.employee_name, c.employee_id AS emp_code FROM doc_requests r JOIN exit_case c ON c.id = r.emp_id';
 async function releaseRequest(id, who, note) {
@@ -109,7 +109,13 @@ async function letterSettings() {
   return { company: s.company || 'I3 Mitrakosh Infotech Private Limited', address: s.address || '123 Sample Street, Sample City 000000, India', cin: s.cin || 'U00000XX0000PTC000000', phone: s.phone || '+91 00000 00000', email: s.email || 'hr@example.com', website: s.website || 'www.example.com',
     logo: s.logo || '', signatory: s.signatory || 'Authorised Signatory', title: s.title || 'Head, Human Resources', signature: s.signature || '', seal: s.seal || '', place: s.place || 'Sample City' };
 }
-async function letterData(emp) {
+const vcode = (id) => 'I3V-' + String(id).padStart(6, '0') + '-' + crypto.createHmac('sha256', process.env.SESSION_SECRET || 'x').update('verify:' + id).digest('hex').slice(0, 6).toUpperCase();
+function cleanData(b) {
+  const o = {}; if (!b || typeof b !== 'object') return o;
+  Object.keys(b).slice(0, 40).forEach((k) => { if (/^[a-z][a-z0-9_]{0,30}$/.test(k)) o[k] = clean(String(b[k] == null ? '' : b[k]), 200).trim(); });
+  return o;
+}
+async function letterData(emp, rq) {
   const v = emp.reg || {}; const d = (x) => (x ? String(x).slice(0, 10) : '');
   const jd = d(emp.joining_date) || v.joining_date || '', lwd = d(emp.last_working_day) || v.last_working_day || '';
   const t = EX.tenure(jd, lwd || null);
@@ -117,7 +123,8 @@ async function letterData(emp) {
   return { letterhead: await letterSettings(),
     employee: { name: emp.employee_name, code: emp.employee_id, designation: emp.designation || v.designation || '', department: v.department || '', grade: v.grade || '', location: v.work_location || '', manager: v.reporting_manager || '', joining_date: jd, resignation_date: d(emp.resignation_date) || v.resignation_date || '', last_working_day: lwd, resignation_accepted_on: v.resignation_accepted_on || '', father_name: v.father_name || '', gender: v.gender || '', address: v.current_address || '', email: v.personal_email || '', tenure: t ? t.text : '', skills: v.primary_skills || '', pan: EX.mask(v.pan), uan: EX.mask(v.uan), notice_days: v.notice_period_days || '' },
     clearance: EX.CLEARANCE.map((c) => ({ owner: c.owner, title: c.title, status: (cl[c.key] || {}).status || 'pending', cleared_on: (cl[c.key] || {}).cleared_on ? String(cl[c.key].cleared_on).slice(0, 10) : '' })),
-    numbers: { registration: emp.reg_no || '', id: emp.id_no || '' } };
+    numbers: { registration: emp.reg_no || '', id: emp.id_no || '' },
+    request: rq ? { id: rq.id, key: rq.doc_key, title: itemTitle(rq.doc_key), status: rq.status, released_on: rq.status === 'released' && rq.decided_at ? String(rq.decided_at.toISOString ? rq.decided_at.toISOString() : rq.decided_at).slice(0, 10) : '', data: rq.data || {}, code: vcode(rq.id) } : null };
 }
 
 // =============================== admin router (mounted behind admin sign-in + adminOnly)
@@ -217,7 +224,11 @@ admin.get('/requests/:id', wrap(async (req, res) => {
   const rows = (await q(REQ_SQL + ' WHERE r.id = $1', [req.params.id])).rows;
   if (!rows[0]) return bad(res, 'Application not found.', 404);
   const emp = (await q('SELECT * FROM exit_case WHERE id = $1', [rows[0].emp_id])).rows[0];
-  res.json({ request: (await shape(rows))[0], letter: await letterData(emp) });
+  res.json({ request: (await shape(rows))[0], letter: await letterData(emp, rows[0]) });
+}));
+admin.put('/requests/:id/data', wrap(async (req, res) => {
+  const r = await q('UPDATE doc_requests SET data = $2, updated_at = now() WHERE id = $1 RETURNING id', [req.params.id, JSON.stringify(cleanData(req.body && req.body.data))]);
+  if (!r.rows[0]) return bad(res, 'Application not found.', 404); res.json({ ok: true });
 }));
 admin.post('/requests', wrap(async (req, res) => {
   const b = req.body || {}, emp = parseInt(b.emp_id, 10);
@@ -359,8 +370,13 @@ staff.get('/queue', need('view'), wrap(async (req, res) => {
 staff.get('/requests/:id', need('view'), wrap(async (req, res) => {
   const r = await deptRequest(req, res); if (!r) return;
   const emp = (await q('SELECT * FROM exit_case WHERE id = $1', [r.emp_id])).rows[0];
-  const sh = (await shape([r]))[0]; const ld = await letterData(emp);
+  const sh = (await shape([r]))[0]; const ld = await letterData(emp, r);
   res.json({ request: sh, mine: sh.approvals.find((a) => a.dept_id === req.dept.id), letter: ld, can: RB.perms(req.staff.role) });
+}));
+staff.put('/requests/:id/data', need('edit'), wrap(async (req, res) => {
+  const r = await deptRequest(req, res); if (!r) return;
+  if (!['in_review', 'rejected'].includes(r.status)) return bad(res, 'This application is no longer with the departments.');
+  await q('UPDATE doc_requests SET data = $2, updated_at = now() WHERE id = $1', [r.id, JSON.stringify(cleanData(req.body && req.body.data))]); res.json({ ok: true });
 }));
 staff.post('/requests/:id/decision', need('approve'), wrap(async (req, res) => {
   const r = await deptRequest(req, res); if (!r) return;
@@ -453,7 +469,8 @@ function mountPortal(router, me) {
   router.get('/letter/:key', me, wrap(async (req, res) => {
     const x = (await q("SELECT 1 FROM emp_file WHERE emp_id = $1 AND item_key = $2 AND status IN ('ready','taken')", [req.emp.id, req.params.key])).rows[0];
     if (!x) return bad(res, 'This document has not been released yet.', 404);
-    res.json(await letterData(req.emp));
+    const rq = (await q("SELECT * FROM doc_requests WHERE emp_id = $1 AND doc_key = $2 AND status = 'released' ORDER BY decided_at DESC LIMIT 1", [req.emp.id, req.params.key])).rows[0];
+    res.json(await letterData(req.emp, rq));
   }));
 }
 
@@ -468,4 +485,12 @@ async function seedDefaults() {
   for (const [n, d, k, o] of D) await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners) VALUES ($1,$2,$3,$4,$5)', [n, slugify(n), d, k, o]);
   return true;
 }
-module.exports = { admin, staff, mountPortal, seedDefaults, createRequest, recompute, releaseRequest, letterData, DIR };
+async function verify(code) {
+  const m = /^I3V-(\d{6})-([0-9A-F]{6})$/.exec(String(code || '').trim().toUpperCase());
+  if (!m || vcode(parseInt(m[1], 10)) !== m[0]) return { found: false };
+  const r = (await q("SELECT r.*, c.employee_name FROM doc_requests r JOIN exit_case c ON c.id = r.emp_id WHERE r.id = $1", [parseInt(m[1], 10)])).rows[0];
+  if (!r) return { found: false };
+  const set = await letterSettings(); const nm = String(r.employee_name || '').split(/\s+/);
+  return { found: true, valid: r.status === 'released', status: r.status, document: itemTitle(r.doc_key), employee: nm[0] + (nm.length > 1 ? ' ' + nm[nm.length - 1][0] + '.' : ''), company: set.company, issued: r.status === 'released' && r.decided_at ? new Date(r.decided_at).toISOString().slice(0, 10) : '' };
+}
+module.exports = { verify, admin, staff, mountPortal, seedDefaults, createRequest, recompute, releaseRequest, letterData, DIR };

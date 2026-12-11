@@ -18,10 +18,19 @@
   }
   window.fetch = function (url, opt) {
     url = String(url);
-    var m = url.match(/\/api\/(admin|portal)(\/.*)?$/);
+    var m = url.match(/\/api\/(admin|portal|staff|verify)(\/.*)?$/);
     if (!m) return realFetch(url, opt);
     var kind = m[1], path = m[2] || '/', method = ((opt && opt.method) || 'GET').toUpperCase();
     return load().then(function (d) {
+      if (kind === 'verify') { var vc = decodeURIComponent(path.slice(1)).toUpperCase(); return J(d.verify[vc] || { found: false }); }
+      if (kind === 'staff') {
+        if (path === '/me') return store.getItem('demo_staff') ? J(d.staff['/me']) : J({ error: 'Please sign in.' }, 401);
+        if (path === '/login') { store.setItem('demo_staff', '1'); return J({ ok: true, csrf: 'demo' }); }
+        if (path === '/logout') { store.removeItem('demo_staff'); return J({ ok: true }); }
+        if (/^\/(invite|signup)\//.test(path)) return method === 'GET' ? J(/signup/.test(path) ? { name: 'Human Resources' } : { name: 'Pooja Verma', email: 'pooja@i3mitrakosh.example', dept: 'Human Resources', role: 'member' }) : J({ ok: true });
+        if (method === 'GET') { var sr = pick(d.staff, path); return sr === null ? J({ error: 'Not part of this demo.' }, 404) : J(sr); }
+        return J({ ok: true, demo: true });
+      }
       if (kind === 'admin') {
         if (path === '/me') return J(store.getItem('demo_out') ? { user: null } : { user: { id: 1, email: 'demo@example.com', name: 'Priya Sharma', role: 'admin' }, csrf: 'demo' });
         if (path === '/login') { store.removeItem('demo_out'); return J({ ok: true, user: { id: 1, email: 'demo@example.com', name: 'Priya Sharma', role: 'admin' }, csrf: 'demo' }); }
@@ -33,6 +42,8 @@
         if (path === '/exit/employees') return J({ id: 999 });
         return J({ ok: true, demo: true });
       }
+      if (method === 'GET' && (path === '/requests' || /^\/letter\//.test(path))) { var pr = pick(d.portal, path); return pr === null ? J({ error: 'This document is not part of the demo.' }, 404) : J(pr); }
+      if (method === 'POST' && /^\/requests/.test(path)) return J({ ok: true, id: 99 });
       if (path === '/me') return store.getItem('demo_in') ? J(d.portal['/me']) : J({ error: 'Please sign in.' }, 401);
       if (path === '/login') {
         var b = {}; try { b = JSON.parse(opt.body); } catch (e2) {}
@@ -52,7 +63,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     var bar = document.createElement('div');
     bar.setAttribute('style', 'position:fixed;z-index:99999;left:50%;bottom:14px;transform:translateX(-50%);background:#0b2447;color:#fff;font:500 13px Inter,system-ui,sans-serif;padding:9px 16px;border-radius:99px;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:92vw;text-align:center');
-    var hint = app === 'portal' ? ' Sign in with ID ' + ((data && data.demo && data.demo.id_no) || 'I3-EMP-001036') + ' and any password.' : ' Click Sign in if asked.';
+    var hint = app === 'staff' ? ' Sign in with meera@i3mitrakosh.example and any password.' : app === 'verify' ? ' Try I3V-000003-D1A566.' : app === 'portal' ? ' Sign in with ID ' + ((data && data.demo && data.demo.id_no) || 'I3-EMP-001036') + ' and any password.' : ' Click Sign in if asked.';
     bar.innerHTML = 'Demo with sample data. Changes are not saved.' + hint + ' <a href="../" style="color:#ffb775;margin-left:6px">All demos</a>';
     document.body.appendChild(bar);
     load().then(function (d) { if (app === 'portal') bar.innerHTML = bar.innerHTML.replace('I3-EMP-001036', d.demo.id_no); });
