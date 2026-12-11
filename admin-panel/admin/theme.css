@@ -1,0 +1,16 @@
+/* Colour themes. The default (no data-theme) is the soft blue set in each page's own variables. */
+html[data-theme="teal"]{--c-pri:#0f6466;--c-pri-d:#0a3d40;--c-pri-2:#124c4f;--c-pri-3:#082b2e;--c-pri-4:#0e3f42;--c-acc:#a06d00;--c-acc-d:#7f5600;--c-sec:#2e7d52;--c-ter:#86397a;--c-pri-t:#e0f0f0;--c-sec-t:#e2f1e8;--c-acc-t:#fbf0d6;--c-ter-t:#f3e5f0;--c-alt:#edf4f2;--c-bg:#f3f7f6}
+html[data-theme="indigo"]{--c-pri:#4338ca;--c-pri-d:#262268;--c-pri-2:#312e81;--c-pri-3:#1b1948;--c-pri-4:#25226a;--c-acc:#be185d;--c-acc-d:#9d174d;--c-sec:#047857;--c-ter:#7c3aed;--c-pri-t:#e8e8fb;--c-sec-t:#dcf4e9;--c-acc-t:#fde6ee;--c-ter-t:#efe6fd;--c-alt:#efeffa;--c-bg:#f4f4fb}
+html[data-theme="earth"]{--c-pri:#2f6b4f;--c-pri-d:#1b3d2e;--c-pri-2:#2b5a44;--c-pri-3:#14291f;--c-pri-4:#1d4533;--c-acc:#b4532a;--c-acc-d:#93421f;--c-sec:#8a6a1c;--c-ter:#8f4e3a;--c-pri-t:#e3efe8;--c-sec-t:#f3ecd7;--c-acc-t:#f8e8de;--c-ter-t:#f0e5df;--c-alt:#f1f0e5;--c-bg:#f6f5ee}
+.tp-wrap{position:fixed;z-index:99998;right:14px;bottom:14px;font:500 13px Inter,system-ui,sans-serif}
+.tp-btn{display:flex;align-items:center;gap:8px;border:1px solid #cfd8e2;background:#fff;color:#26323f;border-radius:99px;padding:8px 14px;cursor:pointer;box-shadow:0 6px 18px rgba(20,40,60,.18);font:inherit}
+.tp-btn:hover{background:#f3f6f8;color:#26323f}
+.tp-dot{width:14px;height:14px;border-radius:50%;background:conic-gradient(#1f5a8a 0 25%,#c4601f 0 50%,#1b7f70 0 75%,#5a50b5 0)}
+.tp-menu{position:absolute;right:0;bottom:46px;background:#fff;border:1px solid #d9e0e7;border-radius:14px;padding:8px;box-shadow:0 18px 40px rgba(20,40,60,.25);min-width:210px}
+.tp-menu[hidden]{display:none}
+.tp-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:#26323f;padding:8px 10px;border-radius:9px;cursor:pointer;font:inherit}
+.tp-menu button:hover,.tp-menu button[aria-checked=true]{background:#eef4f2;color:#26323f}
+.tp-sw{display:flex;border-radius:6px;overflow:hidden;width:44px;height:18px;flex:none;border:1px solid rgba(0,0,0,.12)}
+.tp-sw i{flex:1}
+.tp-menu b{display:block;padding:4px 10px 6px;font-weight:600;color:#55626f}
+@media print{.tp-wrap{display:none}}

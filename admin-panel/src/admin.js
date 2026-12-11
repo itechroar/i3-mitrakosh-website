@@ -53,6 +53,7 @@ router.use((req, res, next) => {
 });
 const adminOnly = (req, res, next) => (req.session.user.role === 'admin' ? next() : bad(res, 'Only administrators can do this.', 403));
 
+router.use('/wf', adminOnly, require('./workflow').admin);
 router.post('/logout', wrap(async (req, res) => { await audit(req, 'logout'); req.session.destroy(() => res.json({ ok: true })); }));
 
 router.post('/password', wrap(async (req, res) => {
@@ -371,12 +372,12 @@ router.post('/settings/test-email', adminOnly, wrap(async (req, res) => {
 const THEME_KEYS = ['theme_primary', 'theme_accent', 'font_pair', 'custom_css'];
 router.get('/design', adminOnly, wrap(async (req, res) => {
   const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
-  res.json({ primary: s.theme_primary || '', accent: s.theme_accent || '', font_pair: s.font_pair || 'modern', custom_css: s.custom_css || '', defaults: { primary: '#14407a', accent: '#e8730c' }, fonts: Object.entries(R.FONT_PAIRS).map(([k, v]) => ({ key: k, label: v.label })) });
+  res.json({ primary: s.theme_primary || '', accent: s.theme_accent || '', font_pair: s.font_pair || 'modern', custom_css: s.custom_css || '', defaults: { primary: '#1f5a8a', accent: '#c4601f' }, fonts: Object.entries(R.FONT_PAIRS).map(([k, v]) => ({ key: k, label: v.label })) });
 }));
 router.put('/design', adminOnly, wrap(async (req, res) => {
   const primary = String(req.body.primary || '').trim(), accent = String(req.body.accent || '').trim();
-  if (primary && !R.HEX.test(primary)) return bad(res, 'The main colour must look like #14407a.');
-  if (accent && !R.HEX.test(accent)) return bad(res, 'The accent colour must look like #e8730c.');
+  if (primary && !R.HEX.test(primary)) return bad(res, 'The main colour must look like #1f5a8a.');
+  if (accent && !R.HEX.test(accent)) return bad(res, 'The accent colour must look like #c4601f.');
   const font = R.FONT_PAIRS[req.body.font_pair] ? req.body.font_pair : 'modern';
   const css = clean(req.body.custom_css, 8000);
   const vals = { theme_primary: primary, theme_accent: accent, font_pair: font, custom_css: css };

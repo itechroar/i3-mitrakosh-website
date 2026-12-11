@@ -19,6 +19,17 @@ A Node.js and PostgreSQL app. It serves your 14 site pages and an admin panel at
 
 Changes appear on the live site straight away. The original page files in `site/` are never changed, so you can always revert.
 
+## Departments, applications and RBAC
+
+- **Departments** (admin > Departments): each has its own sign-in and dashboard at `/staff/`. A department owns clearance items and/or specific exit documents; the admin can change the mapping at any time. Default departments are created by `node scripts/migrate.js`.
+- **Members** join by an invite link, by open sign-up (the admin approves each request), or with a temporary password the admin creates. Sign-up page: `/staff/#/signup/<department-slug>`.
+- **Roles**: head (view, edit, approve, upload, manage team), approver (view, edit, approve, upload), member (view, edit, upload), viewer (view only). The admin can do everything.
+- **Flow**: employee applies from the portal (Applications tab) > the request reaches every department that owns that document > when all approve it appears under admin > Applications > the admin approves and releases > the employee sees it in Documents and can view or print the auto-filled letter.
+- **Uploads**: every application and every department has a file space (PDF, PNG, JPG, Word; 5 MB). Files are stored in `private/workflow/`, not publicly served.
+- **Letterhead**: admin > Applications > Letterhead and signature (logo, seal, signature picked from the image gallery or uploaded).
+- **Colours**: the floating Colours button switches between palettes on every page.
+- Optional env: `STAFF_LOGIN_LIMIT`, `PORTAL_LOGIN_LIMIT`.
+
 ## Set up
 
 You need Node.js 18 or newer and a PostgreSQL database.

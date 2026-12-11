@@ -163,3 +163,70 @@ ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS last_portal_login TIMESTAMPTZ;
 CREATE UNIQUE INDEX IF NOT EXISTS exit_case_invite_token_idx ON exit_case (invite_token) WHERE invite_token <> '';
 CREATE UNIQUE INDEX IF NOT EXISTS exit_case_id_no_idx ON exit_case (lower(id_no)) WHERE id_no <> '';
 CREATE SEQUENCE IF NOT EXISTS exit_emp_seq;
+
+-- ---- departments, staff accounts, document requests and uploads
+CREATE TABLE IF NOT EXISTS departments (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT NOT NULL DEFAULT '',
+  doc_keys TEXT[] NOT NULL DEFAULT '{}',
+  clr_owners TEXT[] NOT NULL DEFAULT '{}',
+  signup_open BOOLEAN NOT NULL DEFAULT FALSE,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS staff (
+  id SERIAL PRIMARY KEY,
+  dept_id INT NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  pw_hash TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('head','approver','member','viewer')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','invited','active','suspended')),
+  invite_token TEXT NOT NULL DEFAULT '',
+  invite_expires TIMESTAMPTZ,
+  registered_via TEXT NOT NULL DEFAULT 'admin',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_email_uq ON staff (lower(email));
+CREATE UNIQUE INDEX IF NOT EXISTS staff_invite_uq ON staff (invite_token) WHERE invite_token <> '';
+CREATE TABLE IF NOT EXISTS doc_requests (
+  id SERIAL PRIMARY KEY,
+  emp_id INT NOT NULL,
+  doc_key TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'in_review' CHECK (status IN ('in_review','rejected','awaiting_admin','released','cancelled')),
+  admin_note TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT '',
+  decided_at TIMESTAMPTZ,
+  created_by TEXT NOT NULL DEFAULT 'employee',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS doc_requests_emp ON doc_requests (emp_id);
+CREATE TABLE IF NOT EXISTS request_approvals (
+  id SERIAL PRIMARY KEY,
+  request_id INT NOT NULL REFERENCES doc_requests(id) ON DELETE CASCADE,
+  dept_id INT NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  note TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT '',
+  decided_at TIMESTAMPTZ,
+  UNIQUE (request_id, dept_id)
+);
+CREATE TABLE IF NOT EXISTS uploads (
+  id SERIAL PRIMARY KEY,
+  scope TEXT NOT NULL CHECK (scope IN ('request','dept')),
+  ref_id INT NOT NULL,
+  by_kind TEXT NOT NULL DEFAULT 'admin',
+  by_name TEXT NOT NULL DEFAULT '',
+  file_name TEXT NOT NULL,
+  stored_name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INT NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS uploads_ref ON uploads (scope, ref_id);

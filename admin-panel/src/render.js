@@ -29,8 +29,10 @@ function mix(hex, to, t) {
 function applyTheme(html, set) {
   const primary = HEX.test(set.theme_primary || '') ? set.theme_primary : null;
   const accent = HEX.test(set.theme_accent || '') ? set.theme_accent : null;
-  if (primary) html = html.split('#14407a').join(primary).split('#0c2547').join(mix(primary, '#000000', 0.55)).split('#eaf1fb').join(mix(primary, '#ffffff', 0.92));
-  if (accent) html = html.split('#e8730c').join(accent).split('#f08a24').join(mix(accent, '#ffffff', 0.12)).split('#c2570a').join(mix(accent, '#000000', 0.22));
+  const vars = [];
+  if (primary) vars.push('--c-pri:' + primary, '--c-pri-d:' + mix(primary, '#000000', 0.55), '--c-pri-2:' + mix(primary, '#000000', 0.45), '--c-pri-3:' + mix(primary, '#000000', 0.68), '--c-pri-4:' + mix(primary, '#000000', 0.5), '--c-pri-t:' + mix(primary, '#ffffff', 0.9));
+  if (accent) vars.push('--c-acc:' + accent, '--c-acc-d:' + mix(accent, '#000000', 0.22));
+  if (vars.length) html = html.replace('</head>', '<style id="brand-colours">:root{' + vars.join(';') + '}</style></head>');
   const fp = FONT_PAIRS[set.font_pair];
   if (fp && set.font_pair !== 'modern') {
     html = html.replace(/(fonts\.googleapis\.com\/css2\?family=)[^"]*?(&(?:amp;)?display=swap)/, (m, a, b) => a + fp.link.replace(/&family=/g, b.startsWith('&amp;') ? '&amp;family=' : '&family=') + b)

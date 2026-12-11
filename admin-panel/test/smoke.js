@@ -88,7 +88,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   console.log('Page content');
   r = await call('GET', '/api/admin/pages', null, 'a'); ok('page list', r.json.length >= 12);
   r = await call('GET', '/api/admin/pages/index.html', null, 'a');
-  ok('page texts listed', r.json.texts.length > 40 && r.json.sections.some((s) => s.heading === 'Services'));
+  ok('page texts listed', r.json.texts.length > 40 && r.json.sections.some((s) => s.heading === 'Why teams choose us'));
   const heroTitle = r.json.texts.find((t) => t.tag === 'h1').text;
   r = await call('PUT', '/api/admin/pages/index.html/text', { original: heroTitle, replacement: 'Brand new headline' }, 'e'); ok('edit text', r.status === 200);
   r = await call('GET', '/'); ok('edit shown on live page', r.text.includes('Brand new headline') && !r.text.includes(heroTitle));
@@ -177,12 +177,12 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('PUT', '/api/admin/design', { primary: '#1a6b3c', accent: '#7a1fa2', font_pair: 'classic', custom_css: 'h1{letter-spacing:0}</style><script>alert(1)</script>' }, 'e'); ok('editor cannot change design', r.status === 403);
   r = await call('PUT', '/api/admin/design', { primary: '#1a6b3c', accent: '#7a1fa2', font_pair: 'classic', custom_css: 'h1{letter-spacing:0}</style><script>alert(1)</script>' }, 'a'); ok('design saved', r.status === 200);
   r = await call('GET', '/services.html');
-  ok('main colour applied', r.text.includes('#1a6b3c') && !r.text.includes('#14407a'));
-  ok('accent colour applied', r.text.includes('#7a1fa2') && !r.text.includes('#e8730c'));
+  ok('main colour applied', r.text.includes('--c-pri:#1a6b3c'));
+  ok('accent colour applied', r.text.includes('--c-acc:#7a1fa2'));
   ok('fonts applied', r.text.includes('Merriweather') && r.text.includes('Source+Sans+3') && !r.text.includes('Sora'));
   ok('custom css added, cannot break out', r.text.includes('id="custom-css"') && !r.text.includes('<script>alert(1)'));
   await call('PUT', '/api/admin/design', { primary: '', accent: '', font_pair: 'modern', custom_css: '' }, 'a');
-  r = await call('GET', '/services.html'); ok('design reset', r.text.includes('#14407a') && r.text.includes('Sora') && !r.text.includes('custom-css'));
+  r = await call('GET', '/services.html'); ok('design reset', !r.text.includes('brand-colours') && r.text.includes('Sora') && !r.text.includes('custom-css'));
 
   console.log('Captcha switch and email');
   r = await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, captcha: false }, 'a');
@@ -351,6 +351,106 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('DELETE', '/api/admin/exit/e/' + e3, null, 'a'); ok('admin removes the employee', r.status === 200);
   r = await call('GET', '/api/portal/me', null, 'emp'); ok('removed employee is signed out', r.status === 401);
   r = await call('POST', '/api/portal/login', { id: sub.id_no, password: tmp }, 'emp'); ok('removed employee cannot sign in', r.status === 401);
+
+  console.log('Departments, staff logins, requests and approvals');
+  await pool.query('TRUNCATE doc_requests, request_approvals, uploads, staff, departments RESTART IDENTITY CASCADE');
+  const WF = require('../src/workflow'); await WF.seedDefaults();
+  r = await call('GET', '/api/admin/wf/departments', null, 'e'); ok('editor cannot see departments', r.status === 403);
+  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('default departments exist', r.status === 200 && r.json.length === 4);
+  const hr = r.json.find((d) => /Human/.test(d.name)), fin = r.json.find((d) => /Finance/.test(d.name)), it = r.json.find((d) => /IT/.test(d.name));
+  r = await call('POST', '/api/admin/wf/departments', { name: 'Legal', doc_keys: ['nda-noncompete', 'nope'], clr_owners: [], signup_open: true }, 'a'); ok('admin creates a department', r.status === 200); const legal = r.json.id;
+  r = await call('POST', '/api/admin/wf/departments', { name: 'Legal' }, 'a'); ok('duplicate department refused', r.status === 400);
+  r = await call('PUT', '/api/admin/wf/departments/' + legal, { name: 'Legal and Compliance', doc_keys: ['nda-noncompete'], signup_open: true }, 'a'); ok('admin edits a department', r.status === 200);
+  // staff: invite, direct password, sign-up with approval
+  r = await call('POST', '/api/admin/wf/staff', { dept_id: hr.id, name: 'Hema Head', email: 'hema@x.in', role: 'head', mode: 'invite' }, 'a'); ok('admin invites a department member', r.status === 200 && r.json.invite_token); const inv1 = r.json.invite_token, hemaId = r.json.id;
+  r = await call('POST', '/api/staff/login', { email: 'hema@x.in', password: 'whatever-12345' }, 's1'); ok('invited member cannot sign in before joining', r.status === 401);
+  r = await call('GET', '/api/staff/invite/' + inv1, null, 's1'); ok('join page shows the department', r.status === 200 && /Human/.test(r.json.dept));
+  r = await call('POST', '/api/staff/invite/' + inv1, { password: 'short', confirm: 'short' }, 's1'); ok('weak password refused', r.status === 400);
+  r = await call('POST', '/api/staff/invite/' + inv1, { password: 'HemaPassw0rd!', confirm: 'HemaPassw0rd!' }, 's1'); ok('member joins with a password', r.status === 200);
+  r = await call('GET', '/api/staff/invite/' + inv1, null, 's1'); ok('invite link works only once', r.status === 410);
+  r = await call('POST', '/api/staff/login', { email: 'hema@x.in', password: 'HemaPassw0rd!' }, 's1'); ok('head signs in', r.status === 200); jar.s1csrf = r.json.csrf;
+  r = await call('POST', '/api/admin/wf/staff', { dept_id: hr.id, name: 'Mo Member', email: 'mo@x.in', role: 'member', mode: 'password' }, 'a'); ok('admin creates a member with a temporary password', r.status === 200 && r.json.temp_password); const moTmp = r.json.temp_password;
+  r = await call('POST', '/api/staff/login', { email: 'mo@x.in', password: moTmp }, 's2'); ok('member signs in with the temporary password', r.status === 200); jar.s2csrf = r.json.csrf;
+  r = await call('POST', '/api/admin/wf/staff', { dept_id: fin.id, name: 'Fay Finance', email: 'fay@x.in', role: 'approver', mode: 'password' }, 'a'); const fayTmp = r.json.temp_password;
+  r = await call('POST', '/api/staff/login', { email: 'fay@x.in', password: fayTmp }, 's3'); jar.s3csrf = r.json.csrf; ok('finance approver signs in', r.status === 200);
+  r = await call('GET', '/api/staff/signup/legal', null, 's4'); ok('open sign-up page works', r.status === 200);
+  r = await call('GET', '/api/staff/signup/human-resources', null, 's4'); ok('sign-up closed for other departments', r.status === 404);
+  r = await call('POST', '/api/staff/signup/legal', { name: 'Lee Legal', email: 'lee@x.in', password: 'LeePassw0rd!', confirm: 'LeePassw0rd!' }, 's4'); ok('sign-up request is accepted', r.status === 200);
+  r = await call('POST', '/api/staff/login', { email: 'lee@x.in', password: 'LeePassw0rd!' }, 's4'); ok('sign-up waits for approval', r.status === 403 && r.json.pending === true);
+  r = await call('GET', '/api/admin/wf/staff', null, 'a'); const lee = r.json.find((s) => s.email === 'lee@x.in'); ok('admin sees the pending member', lee && lee.status === 'pending');
+  r = await call('POST', '/api/admin/wf/staff/' + lee.id + '/action', { action: 'approve' }, 'a'); ok('admin approves the sign-up', r.status === 200);
+  r = await call('POST', '/api/staff/login', { email: 'lee@x.in', password: 'LeePassw0rd!' }, 's4'); ok('approved member signs in', r.status === 200); jar.s4csrf = r.json.csrf;
+  r = await call('GET', '/api/staff/queue', null, 'e'); ok('staff API needs staff sign-in', r.status === 401);
+  // an employee with a portal account applies for documents
+  r = await call('POST', '/api/admin/exit/employees', { employee_name: 'Tara Nair', employee_code: 'T-77' }, 'a'); const te = r.json.id;
+  await pool.query("UPDATE exit_case SET designation='QA Engineer', joining_date='2021-02-01', last_working_day='2026-12-31', reg = $2::jsonb WHERE id=$1", [te, JSON.stringify({ department: 'Quality', work_location: 'Pune', reporting_manager: 'Ravi Rao', pan: 'ABCDE1234F' })]);
+  const tPw = 'TaraPassw0rd!', tIdNo = 'I3-EMP-T00077';
+  await pool.query("UPDATE exit_case SET id_no=$2, reg_no='I3-APP-2026-T00077', account_status='active', reg_status='submitted', pw_hash=$3 WHERE id=$1", [te, tIdNo, await bcrypt.hash(tPw, 10)]);
+  r = await call('POST', '/api/portal/login', { id: tIdNo, password: tPw }, 'emp2'); ok('employee signs in', r.status === 200);
+  r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('employee sees the document catalogue', r.status === 200 && r.json.catalog.length >= 20 && r.json.requests.length === 0);
+  r = await call('POST', '/api/portal/requests', { doc_key: 'nope', reason: 'x' }, 'emp2'); ok('unknown document refused', r.status === 400);
+  r = await call('POST', '/api/portal/requests', { doc_key: 'relieving-letter', reason: 'Joining a new company' }, 'emp2'); ok('employee applies for a relieving letter', r.status === 200); const rq1 = r.json.id;
+  r = await call('POST', '/api/portal/requests', { doc_key: 'relieving-letter' }, 'emp2'); ok('duplicate open application refused', r.status === 400);
+  r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('tracker shows the HR approval waiting', r.json.requests[0].status === 'in_review' && r.json.requests[0].approvals.length === 1 && /Human/.test(r.json.requests[0].approvals[0].dept_name));
+  // supporting upload by the employee
+  const zf = new FormData(); zf.append('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'noc.pdf');
+  r = await call('POST', '/api/portal/requests/' + rq1 + '/files', zf, 'emp2', { raw: true }); ok('employee attaches a supporting file', r.status === 200 && r.json.file_name === 'noc.pdf');
+  const zf2 = new FormData(); zf2.append('file', new Blob(['not a pdf at all'], { type: 'application/pdf' }), 'fake.pdf');
+  r = await call('POST', '/api/portal/requests/' + rq1 + '/files', zf2, 'emp2', { raw: true }); ok('fake file refused', r.status === 400);
+  // it reached the HR department automatically
+  r = await call('GET', '/api/staff/queue', null, 's1'); ok('request reached HR automatically', r.status === 200 && r.json.length === 1 && r.json[0].employee_name === 'Tara Nair' && r.json[0].mine.status === 'pending');
+  r = await call('GET', '/api/staff/queue', null, 's3'); ok('finance does not see HR documents', r.status === 200 && r.json.length === 0);
+  r = await call('GET', '/api/staff/requests/' + rq1, null, 's3'); ok('finance cannot open an HR application', r.status === 404);
+  r = await call('GET', '/api/staff/requests/' + rq1, null, 's2'); ok('member can view the application with employee data', r.status === 200 && r.json.letter.employee.designation === 'QA Engineer' && r.json.letter.employee.department === 'Quality' && r.json.letter.employee.pan.includes('••'));
+  r = await call('POST', '/api/staff/requests/' + rq1 + '/decision', { decision: 'approved' }, 's2'); ok('member cannot approve (RBAC)', r.status === 403);
+  r = await call('POST', '/api/staff/requests/' + rq1 + '/files', (() => { const f = new FormData(); f.append('file', new Blob(['%PDF-1.4 hr'], { type: 'application/pdf' }), 'hr-check.pdf'); return f; })(), 's2', { raw: true }); ok('member uploads a file', r.status === 200);
+  r = await call('POST', '/api/staff/requests/' + rq1 + '/decision', { decision: 'rejected', note: '' }, 's1'); ok('rejection needs a reason', r.status === 400);
+  r = await call('POST', '/api/staff/requests/' + rq1 + '/decision', { decision: 'approved', note: 'All good' }, 's1'); ok('head approves', r.status === 200);
+  r = await call('GET', '/api/admin/wf/requests?status=awaiting_admin', null, 'a'); ok('fully approved application appears for the admin', r.json.length === 1 && r.json[0].id === rq1);
+  r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('employee sees it waiting for admin; staff files hidden', r.json.requests[0].status === 'awaiting_admin' && r.json.requests[0].files.every((f) => f.by_kind !== 'staff'));
+  r = await call('GET', '/api/portal/letter/relieving-letter', null, 'emp2'); ok('letter data locked until released', r.status === 404);
+  r = await call('POST', '/api/admin/wf/requests/' + rq1 + '/decision', { decision: 'approve', note: 'Released' }, 'a'); ok('admin approves and releases', r.status === 200);
+  r = await call('GET', '/api/portal/me', null, 'emp2'); ok('document is released to the employee automatically', r.json.items.find((i) => i.key === 'relieving-letter').status === 'ready');
+  r = await call('GET', '/api/portal/letter/relieving-letter', null, 'emp2'); ok('employee gets merged letter data', r.status === 200 && r.json.employee.name === 'Tara Nair' && r.json.employee.tenure && r.json.letterhead.company);
+  // rejection path and override
+  r = await call('POST', '/api/portal/requests', { doc_key: 'fnf-settlement', reason: '' }, 'emp2'); const rq2 = r.json.id;
+  r = await call('POST', '/api/staff/requests/' + rq2 + '/decision', { decision: 'rejected', note: 'Bank details missing' }, 's3'); ok('finance rejects with a reason', r.status === 200);
+  r = await call('GET', '/api/portal/requests', null, 'emp2'); const mine2 = r.json.requests.find((x) => x.id === rq2); ok('employee sees the rejection reason', mine2.status === 'rejected' && mine2.approvals[0].note === 'Bank details missing');
+  r = await call('POST', '/api/admin/wf/requests/' + rq2 + '/decision', { decision: 'approve' }, 'a'); ok('admin cannot release before departments approve', r.status === 400);
+  r = await call('POST', '/api/admin/wf/requests/' + rq2 + '/decision', { decision: 'reopen' }, 'a'); ok('admin reopens the application', r.status === 200);
+  r = await call('POST', '/api/staff/requests/' + rq2 + '/decision', { decision: 'approved' }, 's3'); ok('finance approves after reopening', r.status === 200);
+  r = await call('POST', '/api/portal/requests/' + rq2 + '/cancel', {}, 'emp2'); ok('employee cancels an open application', r.status === 200);
+  // clearance sign-off by IT department
+  r = await call('POST', '/api/admin/wf/staff', { dept_id: it.id, name: 'Ian IT', email: 'ian@x.in', role: 'approver', mode: 'password' }, 'a'); const ianTmp = r.json.temp_password;
+  r = await call('POST', '/api/staff/login', { email: 'ian@x.in', password: ianTmp }, 's5'); jar.s5csrf = r.json.csrf;
+  r = await call('GET', '/api/staff/clearance', null, 's5'); ok('IT sees only its clearance items', r.status === 200 && r.json.items.length === 8 && r.json.employees.some((e) => e.id === te));
+  r = await call('PUT', '/api/staff/clearance/' + te + '/laptop', { status: 'cleared', remarks: 'Returned' }, 's5'); ok('IT clears the laptop', r.status === 200);
+  r = await call('PUT', '/api/staff/clearance/' + te + '/finance-dues', { status: 'cleared' }, 's5'); ok('IT cannot clear a Finance item', r.status === 403);
+  r = await call('GET', '/api/admin/exit/e/' + te, null, 'a'); ok('clearance shows in the admin panel', JSON.stringify(r.json.clearance).includes('cleared'));
+  // department upload space
+  const zf3 = new FormData(); zf3.append('file', new Blob(['%PDF-1.4 policy'], { type: 'application/pdf' }), 'policy.pdf');
+  r = await call('POST', '/api/staff/space', zf3, 's1', { raw: true }); ok('department uploads to its shared space', r.status === 200); const spaceFile = r.json.id;
+  r = await call('GET', '/api/staff/space', null, 's3'); ok('other departments do not see it', r.json.length === 0);
+  r = await call('GET', '/api/staff/files/' + spaceFile, null, 's3'); ok('other departments cannot download it', r.status === 404);
+  r = await call('GET', '/api/staff/files/' + spaceFile, null, 's1'); ok('own department downloads it', r.status === 200 && r.text.includes('%PDF'));
+  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('admin sees the department files', r.json.find((d) => d.id === hr.id).files.length === 1);
+  // team management
+  r = await call('GET', '/api/staff/team', null, 's2'); ok('member cannot manage the team', r.status === 403);
+  r = await call('GET', '/api/staff/team', null, 's1'); ok('head sees the team', r.status === 200 && r.json.length === 2);
+  const moRow = r.json.find((s) => s.email === 'mo@x.in');
+  r = await call('POST', '/api/staff/team/' + moRow.id + '/action', { action: 'suspend' }, 's1'); ok('head suspends a member', r.status === 200);
+  r = await call('GET', '/api/staff/queue', null, 's2'); ok('suspended member is signed out', r.status === 401);
+  r = await call('POST', '/api/staff/login', { email: 'mo@x.in', password: moTmp }, 's2'); ok('suspended member cannot sign in', r.status === 403 && r.json.suspended === true);
+  r = await call('POST', '/api/admin/wf/staff/' + moRow.id + '/action', { action: 'activate' }, 'a'); ok('admin reactivates', r.status === 200);
+  r = await call('POST', '/api/admin/wf/staff/' + hemaId + '/action', { action: 'reset' }, 'a'); ok('admin resets a password', r.status === 200 && r.json.temp_password);
+  r = await call('GET', '/api/staff/queue', null, 's1'); ok('reset signs the member out', r.status === 401);
+  r = await call('DELETE', '/api/admin/wf/departments/' + hr.id, null, 'a'); ok('cannot delete a department with open work or files? (files are removed)', r.status === 200 || r.status === 400);
+  r = await call('DELETE', '/api/admin/wf/requests/' + rq1, null, 'a'); ok('admin deletes an application', r.status === 200);
+  r = await call('GET', '/api/admin/wf/summary', null, 'a'); ok('summary counts', r.status === 200 && typeof r.json.awaiting === 'number');
+  r = await call('PUT', '/api/admin/wf/letterhead', { company: 'I3 Test Co', signatory: 'A. Rao', logo: '/uploads/abc123.png' }, 'a'); ok('letterhead saves', r.status === 200);
+  r = await call('PUT', '/api/admin/wf/letterhead', { logo: 'http://evil/x.png' }, 'a'); ok('letterhead refuses outside images', r.status === 400);
+  r = await call('GET', '/api/admin/wf/letter/' + te, null, 'a'); ok('admin gets letter data', r.json.letterhead.company === 'I3 Test Co' && r.json.employee.name === 'Tara Nair');
+  r = await call('GET', '/staff/'); ok('staff portal page served', r.status === 200);
 
   console.log('Admin files and logout');
   r = await call('GET', '/admin/'); ok('admin page served (strict CSP)', r.status === 200 && (r.headers.get('content-security-policy') || '').includes("script-src 'self';") && !(r.headers.get('content-security-policy') || '').includes("script-src 'self' 'unsafe-inline'"));

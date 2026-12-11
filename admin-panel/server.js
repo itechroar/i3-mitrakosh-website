@@ -44,6 +44,15 @@ const portalSession = session({
 app.get(/^\/portal$/, (req, res) => res.redirect('/portal/'));
 app.use('/portal', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'portal'), { index: 'index.html' }));
 app.use('/api/portal', csp(ADMIN_CSP), express.json({ limit: '80kb' }), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, portalSession, require('./src/portal'));
+// Department staff portal (sign-in, join by link or sign-up, department dashboard)
+const staffSession = session({
+  store: new PgStore({ pool, createTableIfMissing: true }),
+  name: 'i3staff', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 4 * 60 * 60 * 1000 },
+});
+app.get(/^\/staff$/, (req, res) => res.redirect('/staff/'));
+app.use('/staff', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'staff'), { index: 'index.html' }));
+app.use('/api/staff', csp(ADMIN_CSP), express.json({ limit: '80kb' }), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, staffSession, require('./src/workflow').staff);
 app.use('/api/submit', express.json({ limit: '30kb' }), require('./src/public'));
 app.get('/api/challenge', ...require('./src/public').challengeRoute);
 
@@ -60,7 +69,7 @@ app.get(['/', '/:name'], async (req, res, next) => {
   if (!(await content.pageExists(name))) return next();
   res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(await content.page(name));
 });
-app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nDisallow: /staff/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
 app.get('/sitemap.xml', async (req, res) => {
   const { files, custom } = await content.pageList();
   const base = `${req.protocol}://${req.get('host')}`;

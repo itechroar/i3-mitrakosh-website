@@ -125,6 +125,7 @@ router.get('/file/:key', me, wrap(async (req, res) => {
   res.set({ 'Content-Type': x.mime, 'Content-Disposition': 'inline; filename="' + x.file_name.replace(/"/g, '') + '"', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(path.join(EMP_DIR, path.basename(x.stored_name)));
 }));
+require('./workflow').mountPortal(router, me);
 router.use((req, res) => bad(res, 'Not found.', 404));
 router.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Something went wrong on the server.' }); });
 module.exports = router;

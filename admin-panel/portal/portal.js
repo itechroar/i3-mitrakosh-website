@@ -137,7 +137,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
   }
 
   // ---------- dashboard (read only)
-  var TABS = [['overview', 'Overview'], ['registration', 'My registration'], ['documents', 'Documents'], ['clearance', 'Clearance']];
+  var TABS = [['overview', 'Overview'], ['registration', 'My registration'], ['documents', 'Documents'], ['clearance', 'Clearance'], ['applications', 'Applications']];
   function dashboard(tab) {
     tab = TABS.some(function (t) { return t[0] === tab; }) ? tab : 'overview';
     var root = h('div'), d;
@@ -159,7 +159,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       w.appendChild(h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Sections' }, TABS.map(function (t) {
         var meta = t[0] === 'documents' ? s.rel + ' released' : t[0] === 'clearance' ? s.cl + '/' + d.clearance.length : '';
         return h('a', { href: '#/dashboard/' + t[0], 'class': t[0] === tab ? 'on' : '', 'aria-current': t[0] === tab ? 'page' : null }, t[1], meta ? h('span', { 'class': 'pill' }, meta) : null); })));
-      w.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : overview(s));
+      w.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : tab === 'applications' ? applications() : overview(s));
       w.appendChild(h('p', { 'class': 'pfooter noprint' }, (d.case.company || 'I3 Mitrakosh Infotech') + ' · Employee exit portal · This page is read only.'));
       root.appendChild(w);
     }
@@ -209,6 +209,51 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       });
       return out;
     }
+
+    function viewLetter(x) {
+      api('GET', '/letter/' + x.key).then(function (L) {
+        var doc = I3Letters.build(x.key, L, { title: x.title }), ov = h('div', { 'class': 'ov', role: 'dialog', 'aria-modal': 'true' }), box = h('div', { 'class': 'box wide xwide' }, h('h2', null, x.title), h('div', { 'class': 'lprev' }, doc), h('div', { 'class': 'btns' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { ov.remove(); } }, 'Close'), h('button', { type: 'button', onclick: function () { I3Letters.print(doc); } }, 'Print')));
+        ov.appendChild(box); ov.addEventListener('mousedown', function (e) { if (e.target === ov) ov.remove(); }); document.body.appendChild(ov);
+      }).catch(function (e) { toast(e.message, true); });
+    }
+    function applications() {
+      var out = h('div'), data = null;
+      var RS = { in_review: ['With departments', 'in_progress'], awaiting_admin: ['With the administrator', 'new'], released: ['Released', 'done'], rejected: ['Returned to you', 'bad'], cancelled: ['Cancelled', ''] };
+      function load() { api('GET', '/requests').then(function (r) { data = r; draw(); }).catch(function (e) { clear(out); out.appendChild(h('div', { 'class': 'card' }, h('p', { 'class': 'perr' }, e.message))); }); }
+      function track(q) {
+        var steps = [['Submitted', true, dshort(q.created_at)]];
+        (q.approvals || []).forEach(function (a) { steps.push([a.dept_name, a.status === 'approved', a.status === 'approved' ? 'Approved' : a.status === 'rejected' ? 'Returned' : 'Reviewing', a.status === 'rejected']); });
+        steps.push(['Administrator', q.status === 'released', q.status === 'released' ? 'Approved' : 'Final approval']);
+        steps.push(['Released', q.status === 'released', q.status === 'released' ? 'In Documents' : 'Pending']);
+        var cur = -1; steps.forEach(function (x, i) { if (cur < 0 && !x[1]) cur = i; });
+        return h('ol', { 'class': 'stepper' }, steps.map(function (x, i) { return h('li', { 'class': x[1] ? 'done' : (x[3] ? 'bad' : (i === cur && q.status !== 'cancelled' ? 'cur' : '')) }, h('span', { 'class': 'dot' }, x[1] ? xicon(CHECK, 14, '#fff') : String(i + 1)), h('div', null, h('b', null, x[0]), h('small', null, x[2]))); }));
+      }
+      function card(q) {
+        var open = ['in_review', 'rejected', 'awaiting_admin'].indexOf(q.status) > -1, notes = (q.approvals || []).filter(function (a) { return a.note; });
+        var fi = h('input', { type: 'file', accept: 'application/pdf,image/png,image/jpeg,.docx', style: 'display:none', onchange: function () { var f = fi.files[0]; if (!f) return; var fd = new FormData(); fd.append('file', f); fetch('/api/portal/requests/' + q.id + '/files', { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Upload failed.'); toast('File attached'); load(); }); }).catch(function (e) { toast(e.message, true); }); fi.value = ''; } });
+        return h('div', { 'class': 'card' }, h('h2', null, q.title, h('span', { 'class': 'tag ' + RS[q.status][1], style: 'margin-left:10px' }, RS[q.status][0])),
+          h('p', { 'class': 'hint' }, 'Applied ' + dshort(q.created_at) + (q.reason ? ' · ' + q.reason : '')),
+          q.status === 'cancelled' ? null : track(q),
+          notes.map(function (a) { return h('p', { 'class': 'pnx ' + (a.status === 'rejected' ? 'bad' : '') }, h('b', null, a.dept_name + ': '), a.note); }),
+          q.admin_note ? h('p', { 'class': 'pnx' }, h('b', null, 'Administrator: '), q.admin_note) : null,
+          q.files && q.files.length ? h('ul', { 'class': 'wf-files' }, q.files.map(function (f) { return h('li', null, h('a', { href: '/api/portal/request-files/' + f.id, target: '_blank', rel: 'noopener' }, f.file_name), h('small', null, f.by_kind === 'admin' ? 'From HR' : 'You')); })) : null,
+          h('div', { 'class': 'btns', style: 'justify-content:flex-start;margin-top:10px' }, fi,
+            open ? h('button', { type: 'button', 'class': 'sec sm', onclick: function () { fi.click(); } }, 'Attach a file') : null,
+            q.status === 'released' ? h('a', { 'class': 'btn sm', href: '#/dashboard/documents' }, 'Open in Documents') : null,
+            open ? h('button', { type: 'button', 'class': 'danger sm', onclick: function () { if (confirm('Cancel this application?')) api('POST', '/requests/' + q.id + '/cancel', {}).then(function () { toast('Cancelled'); load(); }).catch(function (e) { toast(e.message, true); }); } }, 'Cancel application') : null));
+      }
+      function draw() {
+        clear(out);
+        var sel = h('select', { id: 'ap-doc', 'aria-label': 'Document' }, [h('option', { value: '' }, 'Choose a document')].concat(Object.keys(data.groups).map(function (g) { return h('optgroup', { label: data.groups[g] }, data.catalog.filter(function (c) { return c.group === g; }).map(function (c) { return h('option', { value: c.key }, c.title); })); })));
+        var why = h('textarea', { rows: 2, maxlength: 300, placeholder: 'Reason or note (optional)', 'aria-label': 'Reason' }), btn = h('button', { type: 'button', onclick: function () {
+          if (!sel.value) { toast('Choose a document first.', true); return; } btn.disabled = true;
+          api('POST', '/requests', { doc_key: sel.value, reason: why.value }).then(function () { toast('Application sent to the departments'); load(); }).catch(function (e) { btn.disabled = false; toast(e.message, true); }); } }, 'Apply');
+        out.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Apply for a document'), h('p', { 'class': 'hint' }, 'Your application goes to the departments that handle it, then to the administrator. You can follow it below.'), h('div', { 'class': 'fld' }, sel), h('div', { 'class': 'fld' }, why), btn));
+        if (!data.requests.length) out.appendChild(h('div', { 'class': 'card' }, h('p', { 'class': 'hint' }, 'No applications yet.')));
+        data.requests.forEach(function (q) { out.appendChild(card(q)); });
+      }
+      load(); return out;
+    }
     function documents() {
       var s = stat(), out = h('div'), pend = d.items.filter(function (x) { return x.status === 'pending'; }).length, tile = function (n, l, k) { return h('div', { 'class': 'ft ' + k }, h('b', null, String(n)), h('span', null, l)); };
       out.appendChild(h('div', { 'class': 'ftiles', style: 'margin-top:0' }, tile(s.taken, 'Collected by you', 'taken'), tile(s.rel - s.taken, 'Ready with HR', 'ready'), tile(pend, 'Not issued yet', 'pending')));
@@ -219,7 +264,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
           var rel = x.status === 'ready' || x.status === 'taken';
           return h('div', { 'class': 'pdoc' + (rel ? ' rel' : '') }, h('div', { 'class': 'ic' }, xicon(DOC, 18)),
             h('div', null, h('b', null, x.title), h('small', null, rel ? (x.status === 'taken' ? 'Collected on ' + dshort(x.taken_on) : 'Released on ' + dshort(x.ready_on)) + (x.reference ? ' · Ref ' + x.reference : '') : x.detail)),
-            x.download ? h('a', { 'class': 'btn sm', href: '/api/portal/file/' + x.key, target: '_blank', rel: 'noopener' }, 'Open ' + (x.file_name ? '' : 'file')) : h('span', { 'class': 'st' + (rel ? ' ' + (x.status === 'taken' ? 'taken' : 'rel') : '') }, rel ? (x.status === 'taken' ? 'Collected' : 'Ready with HR') : 'Not issued yet'));
+            x.download ? h('a', { 'class': 'btn sm', href: '/api/portal/file/' + x.key, target: '_blank', rel: 'noopener' }, 'Open ' + (x.file_name ? '' : 'file')) : (rel && window.I3Letters && I3Letters.hasTemplate(x.key)) ? h('button', { type: 'button', 'class': 'btn sm', onclick: function () { viewLetter(x); } }, 'View letter') : h('span', { 'class': 'st' + (rel ? ' ' + (x.status === 'taken' ? 'taken' : 'rel') : '') }, rel ? (x.status === 'taken' ? 'Collected' : 'Ready with HR') : 'Not issued yet'));
         })));
       });
       return out;
