@@ -32,3 +32,7 @@ Ready-made packages are in the [`downloads/`](downloads/) folder:
 
 - `I3-Mitrakosh-Website-with-Admin.zip`: website plus the Node.js and PostgreSQL admin panel, departments, employee portal and verification page.
 - `I3-Mitrakosh-Website.zip`: the static website only.
+
+## Sister sites: Admin Mitra and NGO Mitra
+
+Two more sample websites built the same way, each with its own fonts, colours and drawn illustrations. They are live next to the demo (`/admin-mitra/` and `/ngo-mitra/` on GitHub Pages) and the zips are in `downloads/`. Rebuild them with `python3 generator/sites/build.py` (sources in `generator/sites/`).
