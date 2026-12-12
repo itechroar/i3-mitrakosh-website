@@ -87,12 +87,21 @@ async function recompute(id) {
     if (st === 'rejected') notify('emp', rq.emp_id, 'Application returned', 'Your ' + t + ' application needs a change. Open Applications to see the note.', '#/dashboard/applications');
   }
 }
+// every open application must also be approved by the departments marked "required" (HR, reporting managers)
+async function addRequired() {
+  const ids = (await q(`INSERT INTO request_approvals (request_id, dept_id)
+    SELECT r.id, d.id FROM doc_requests r CROSS JOIN departments d
+    WHERE r.status IN ('in_review','awaiting_admin','rejected') AND d.active AND d.required
+      AND NOT EXISTS (SELECT 1 FROM request_approvals a WHERE a.request_id = r.id AND a.dept_id = d.id)
+    RETURNING request_id`)).rows.map((x) => x.request_id);
+  for (const id of [...new Set(ids)]) { await q("UPDATE doc_requests SET status = 'in_review', updated_at = now() WHERE id = $1 AND status = 'awaiting_admin'", [id]); }
+}
 async function createRequest(empId, docKey, reason, by) {
   if (!item(docKey)) return { error: 'Choose a document from the list.' };
   const open = (await q("SELECT 1 FROM doc_requests WHERE emp_id = $1 AND doc_key = $2 AND status IN ('in_review','awaiting_admin','rejected')", [empId, docKey])).rows[0];
   if (open) return { error: 'You already have an open application for this document.' };
   const r = (await q('INSERT INTO doc_requests (emp_id, doc_key, reason, created_by) VALUES ($1,$2,$3,$4) RETURNING id', [empId, docKey, clean(reason, 500), by])).rows[0];
-  await q('INSERT INTO request_approvals (request_id, dept_id) SELECT $1, id FROM departments WHERE active AND $2 = ANY(doc_keys)', [r.id, docKey]);
+  await q('INSERT INTO request_approvals (request_id, dept_id) SELECT $1, id FROM departments WHERE active AND (required OR $2 = ANY(doc_keys))', [r.id, docKey]);
   await recompute(r.id);
   (await q('SELECT s.id FROM staff s JOIN request_approvals a ON a.dept_id = s.dept_id WHERE a.request_id = $1 AND s.status = $2', [r.id, 'active'])).rows.forEach((s2) => notify('staff', s2.id, 'New application', itemTitle(docKey) + ' (application #' + r.id + ') is waiting for your department.', '#/'));
   if (by === 'employee') notify('admin', 0, 'New application', itemTitle(docKey) + ' requested by an employee (application #' + r.id + ').', '#/apps');
@@ -155,7 +164,7 @@ const D_FIELDS = (b) => {
   const name = clean(b.name, 60).trim();
   const docs = (Array.isArray(b.doc_keys) ? b.doc_keys : []).filter((k) => item(k));
   const owners = (Array.isArray(b.clr_owners) ? b.clr_owners : []).map((o) => clean(o, 40).trim()).filter(Boolean).slice(0, 20);
-  return { name, description: clean(b.description, 300), doc_keys: docs, clr_owners: owners, signup_open: !!b.signup_open, active: b.active !== false };
+  return { name, description: clean(b.description, 300), doc_keys: docs, clr_owners: owners, signup_open: !!b.signup_open, required: !!b.required, active: b.active !== false };
 };
 admin.get('/meta', (req, res) => res.json({ items: EX.EMPFILE.map((d) => ({ key: d.key, title: d.title, group: d.group })), groups: EX.EMPFILE_GROUPS, owners: OWNERS, roles: RB.ROLE_LABEL, perms: RB.ROLES }));
 admin.get('/departments', wrap(async (req, res) => {
@@ -168,14 +177,14 @@ admin.post('/departments', wrap(async (req, res) => {
   const f = D_FIELDS(req.body || {});
   if (!f.name) return bad(res, 'Enter a department name.');
   const slug = slugify(f.name); if (!slug) return bad(res, 'Use letters or numbers in the name.');
-  try { const r = await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners, signup_open, active) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [f.name, slug, f.description, f.doc_keys, f.clr_owners, f.signup_open, f.active]); res.json({ id: r.rows[0].id }); }
+  try { const r = await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners, signup_open, active, required) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [f.name, slug, f.description, f.doc_keys, f.clr_owners, f.signup_open, f.active, f.required]); await addRequired(); res.json({ id: r.rows[0].id }); }
   catch (e) { if (e.code === '23505') return bad(res, 'A department with this name already exists.'); throw e; }
 }));
 admin.put('/departments/:id', wrap(async (req, res) => {
   const f = D_FIELDS(req.body || {}); if (!f.name) return bad(res, 'Enter a department name.');
   try {
-    const r = await q('UPDATE departments SET name=$2, description=$3, doc_keys=$4, clr_owners=$5, signup_open=$6, active=$7 WHERE id=$1 RETURNING id', [req.params.id, f.name, f.description, f.doc_keys, f.clr_owners, f.signup_open, f.active]);
-    if (!r.rows[0]) return bad(res, 'Department not found.', 404); res.json({ ok: true });
+    const r = await q('UPDATE departments SET name=$2, description=$3, doc_keys=$4, clr_owners=$5, signup_open=$6, active=$7, required=$8 WHERE id=$1 RETURNING id', [req.params.id, f.name, f.description, f.doc_keys, f.clr_owners, f.signup_open, f.active, f.required]);
+    if (!r.rows[0]) return bad(res, 'Department not found.', 404); await addRequired(); res.json({ ok: true });
   } catch (e) { if (e.code === '23505') return bad(res, 'A department with this name already exists.'); throw e; }
 }));
 admin.delete('/departments/:id', wrap(async (req, res) => {
@@ -264,7 +273,7 @@ admin.post('/requests/:id/decision', wrap(async (req, res) => {
   const r = (await q('SELECT * FROM doc_requests WHERE id = $1', [id])).rows[0];
   if (!r) return bad(res, 'Application not found.', 404);
   if (b.decision === 'approve') {
-    if (r.status !== 'awaiting_admin' && !b.override) return bad(res, 'Every department has to approve first. Use override only if you are sure.');
+    if (r.status !== 'awaiting_admin') return bad(res, 'Every required approval has to be given before the administrator can release this document.');
     if (r.status === 'released') return bad(res, 'Already released.');
     await releaseRequest(id, who, b.note); return res.json({ ok: true });
   }
@@ -543,11 +552,12 @@ async function seedDefaults() {
   if ((await q('SELECT count(*)::int AS n FROM departments')).rows[0].n) return false;
   const D = [
     ['Human Resources', 'Letters, policies and the exit process.', ['relieving-letter', 'experience-letter', 'no-dues', 'nda-noncompete', 'bonus-letters', 'offer-letter', 'appointment-letter', 'joining-kit', 'confidentiality-agreement', 'increment-letters', 'promotion-letter', 'appraisal-letters', 'health-insurance', 'pf-documents'], ['HR']],
+    ['Reporting Managers', 'Managers confirm the exit and approve every document for their team.', [], []],
     ['Finance and Payroll', 'Salary, tax and settlement documents.', ['fnf-settlement', 'form-16', 'payslips', 'leave-encashment', 'form-12bb', 'gratuity'], ['Finance']],
     ['IT and Engineering', 'Laptops, accounts and system access.', [], ['IT', 'Engineering']],
     ['Admin and Delivery', 'Cards, facilities and client handover.', ['id-card-copy'], ['Admin', 'Delivery']],
   ];
-  for (const [n, d, k, o] of D) await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners) VALUES ($1,$2,$3,$4,$5)', [n, slugify(n), d, k, o]);
+  for (const [n, d, k, o] of D) await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners, required, signup_open) VALUES ($1,$2,$3,$4,$5,$6,$7)', [n, slugify(n), d, k, o, /^(Human|Reporting)/.test(n), /^Reporting/.test(n)]);
   return true;
 }
 async function verify(code) {

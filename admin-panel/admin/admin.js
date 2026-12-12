@@ -1128,19 +1128,19 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function tempDialog(pw, title) { var m = modal(title || 'Temporary password', h('div', null, h('p', null, 'Give this to the member. It is shown only once, and they should change it after signing in.'), h('div', { 'class': 'tempbox' }, h('b', null, pw))), [h('button', { type: 'button', 'class': 'sec', onclick: function () { copyText(pw, 'Password copied'); } }, 'Copy'), h('button', { type: 'button', onclick: function () { m.close(); } }, 'Done')]); }
     function linkDialog(url, title) { var i = h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Link' }); i.addEventListener('focus', function () { i.select(); }); var m = modal(title, h('div', null, h('p', null, 'Send this private link to the member. It works once and expires in 14 days.'), i), [h('button', { type: 'button', 'class': 'sec', onclick: function () { copyText(url, 'Link copied'); } }, 'Copy link'), h('button', { type: 'button', onclick: function () { m.close(); } }, 'Done')]); }
     function deptForm(d) {
-      d = d || { name: '', description: '', doc_keys: [], clr_owners: [], signup_open: false, active: true };
+      d = d || { name: '', description: '', doc_keys: [], clr_owners: [], signup_open: false, active: true, required: false };
       var name = h('input', { type: 'text', value: d.name, maxlength: 60 }), desc = h('input', { type: 'text', value: d.description, maxlength: 300, placeholder: 'What this department handles' });
-      var docs = {}, owners = {}, open = h('input', { type: 'checkbox' }), act = h('input', { type: 'checkbox' });
-      open.checked = !!d.signup_open; act.checked = d.active !== false;
+      var docs = {}, owners = {}, open = h('input', { type: 'checkbox' }), act = h('input', { type: 'checkbox' }), req = h('input', { type: 'checkbox' });
+      req.checked = !!d.required; open.checked = !!d.signup_open; act.checked = d.active !== false;
       var groups = meta.groups.map(function (g) {
         return h('fieldset', { 'class': 'chk' }, h('legend', null, g), meta.items.filter(function (i) { return i.group === g; }).map(function (i) { var c = h('input', { type: 'checkbox' }); c.checked = d.doc_keys.indexOf(i.key) > -1; docs[i.key] = c; return h('label', { 'class': 'cb' }, c, i.title); }));
       });
       var own = h('fieldset', { 'class': 'chk' }, h('legend', null, 'Clearance items this department signs off'), meta.owners.map(function (o) { var c = h('input', { type: 'checkbox' }); c.checked = d.clr_owners.indexOf(o) > -1; owners[o] = c; return h('label', { 'class': 'cb' }, c, o); }));
       var body = h('div', null, h('label', null, 'Department name', name), h('label', null, 'Description', desc),
         h('p', { 'class': 'hint' }, 'Choose the documents this department approves. When an employee applies for one of them, it reaches this department automatically.'), groups, own,
-        h('label', { 'class': 'cb' }, open, 'Let people request an account from the department sign-up page (you approve each one)'), h('label', { 'class': 'cb' }, act, 'Department is active'));
+        h('label', { 'class': 'cb' }, req, 'Required for every document (use for HR and reporting managers)'), h('label', { 'class': 'cb' }, open, 'Let people request an account from the department sign-up page (you approve each one)'), h('label', { 'class': 'cb' }, act, 'Department is active'));
       var m = modal(d.id ? 'Edit department' : 'New department', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () {
-        var p = { name: name.value, description: desc.value, signup_open: open.checked, active: act.checked, doc_keys: Object.keys(docs).filter(function (k) { return docs[k].checked; }), clr_owners: Object.keys(owners).filter(function (k) { return owners[k].checked; }) };
+        var p = { name: name.value, description: desc.value, signup_open: open.checked, required: req.checked, active: act.checked, doc_keys: Object.keys(docs).filter(function (k) { return docs[k].checked; }), clr_owners: Object.keys(owners).filter(function (k) { return owners[k].checked; }) };
         api(d.id ? 'PUT' : 'POST', '/wf/departments' + (d.id ? '/' + d.id : ''), p).then(function () { m.close(); toast('Saved'); load(); }).catch(fail); } }, 'Save')], true);
     }
     function memberForm(dept, s) {
@@ -1228,8 +1228,8 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
           if (q.status !== 'rejected') btns.push(h('button', { type: 'button', 'class': 'danger', onclick: function () { api('POST', '/wf/requests/' + id + '/decision', { decision: 'reject', note: note.value }).then(function () { toast('Returned to the employee'); reload(); }).catch(fail); } }, 'Reject'));
           btns.push(h('button', { type: 'button', 'class': 'sec', onclick: function () { api('POST', '/wf/requests/' + id + '/decision', { decision: 'reopen' }).then(function () { toast('Sent back to the departments'); reload(); }).catch(fail); } }, 'Send back to departments'));
           btns.push(h('button', { type: 'button', onclick: function () {
-            var go = function (ov) { api('POST', '/wf/requests/' + id + '/decision', { decision: 'approve', note: note.value, override: ov }).then(function () { toast('Approved and released to the employee'); reload(); }).catch(fail); };
-            if (q.status === 'awaiting_admin') go(false); else confirmBox('Release without every approval?', 'Some departments have not approved yet. This overrides them.', 'Release anyway').then(function (y) { if (y) go(true); }); } }, 'Approve and release'));
+            api('POST', '/wf/requests/' + id + '/decision', { decision: 'approve', note: note.value }).then(function () { toast('Approved and released to the employee'); reload(); }).catch(fail); } }, 'Approve and release'));
+          if (q.status !== 'awaiting_admin') btns[btns.length - 1].disabled = true, btns[btns.length - 1].title = 'Every department, HR and the reporting manager must approve first';
         }
         var m = modal('Application #' + q.id, body, btns, true);
       }).catch(fail);

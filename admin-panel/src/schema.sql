@@ -233,6 +233,10 @@ CREATE INDEX IF NOT EXISTS uploads_ref ON uploads (scope, ref_id);
 
 ALTER TABLE doc_requests ADD COLUMN IF NOT EXISTS data jsonb NOT NULL DEFAULT '{}'::jsonb;
 
+ALTER TABLE departments ADD COLUMN IF NOT EXISTS required boolean NOT NULL DEFAULT false;
+-- on first upgrade, make Human Resources a required approver for every document
+UPDATE departments SET required = true WHERE slug LIKE 'human-resources%' AND NOT EXISTS (SELECT 1 FROM departments WHERE required);
+
 CREATE TABLE IF NOT EXISTS notifications (
   id serial PRIMARY KEY,
   aud text NOT NULL CHECK (aud IN ('admin','staff','emp')),

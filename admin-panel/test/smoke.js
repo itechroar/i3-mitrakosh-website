@@ -356,7 +356,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   await pool.query('TRUNCATE doc_requests, request_approvals, uploads, staff, departments RESTART IDENTITY CASCADE');
   const WF = require('../src/workflow'); await WF.seedDefaults();
   r = await call('GET', '/api/admin/wf/departments', null, 'e'); ok('editor cannot see departments', r.status === 403);
-  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('default departments exist', r.status === 200 && r.json.length === 4);
+  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('default departments exist', r.status === 200 && r.json.length === 5 && r.json.filter((d) => d.required).length === 2);
   const hr = r.json.find((d) => /Human/.test(d.name)), fin = r.json.find((d) => /Finance/.test(d.name)), it = r.json.find((d) => /IT/.test(d.name));
   r = await call('POST', '/api/admin/wf/departments', { name: 'Legal', doc_keys: ['nda-noncompete', 'nope'], clr_owners: [], signup_open: true }, 'a'); ok('admin creates a department', r.status === 200); const legal = r.json.id;
   r = await call('POST', '/api/admin/wf/departments', { name: 'Legal' }, 'a'); ok('duplicate department refused', r.status === 400);
@@ -391,7 +391,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('POST', '/api/portal/requests', { doc_key: 'nope', reason: 'x' }, 'emp2'); ok('unknown document refused', r.status === 400);
   r = await call('POST', '/api/portal/requests', { doc_key: 'relieving-letter', reason: 'Joining a new company' }, 'emp2'); ok('employee applies for a relieving letter', r.status === 200); const rq1 = r.json.id;
   r = await call('POST', '/api/portal/requests', { doc_key: 'relieving-letter' }, 'emp2'); ok('duplicate open application refused', r.status === 400);
-  r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('tracker shows the HR approval waiting', r.json.requests[0].status === 'in_review' && r.json.requests[0].approvals.length === 1 && /Human/.test(r.json.requests[0].approvals[0].dept_name));
+  r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('tracker shows the HR approval waiting', r.json.requests[0].status === 'in_review' && r.json.requests[0].approvals.length === 2 && r.json.requests[0].approvals.some((x) => /Human/.test(x.dept_name)) && r.json.requests[0].approvals.some((x) => /Reporting/.test(x.dept_name)));
   // supporting upload by the employee
   const zf = new FormData(); zf.append('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), 'noc.pdf');
   r = await call('POST', '/api/portal/requests/' + rq1 + '/files', zf, 'emp2', { raw: true }); ok('employee attaches a supporting file', r.status === 200 && r.json.file_name === 'noc.pdf');
@@ -406,6 +406,8 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('POST', '/api/staff/requests/' + rq1 + '/files', (() => { const f = new FormData(); f.append('file', new Blob(['%PDF-1.4 hr'], { type: 'application/pdf' }), 'hr-check.pdf'); return f; })(), 's2', { raw: true }); ok('member uploads a file', r.status === 200);
   r = await call('POST', '/api/staff/requests/' + rq1 + '/decision', { decision: 'rejected', note: '' }, 's1'); ok('rejection needs a reason', r.status === 400);
   r = await call('POST', '/api/staff/requests/' + rq1 + '/decision', { decision: 'approved', note: 'All good' }, 's1'); ok('head approves', r.status === 200);
+  r = await call('GET', '/api/admin/wf/requests?status=awaiting_admin', null, 'a'); ok('HR approval alone is not enough: the reporting manager is still needed', r.json.length === 0);
+  { const mg = (await call('GET', '/api/admin/wf/departments', null, 'a')).json.find((d) => /Reporting/.test(d.name)); r = await call('PUT', '/api/admin/wf/requests/' + rq1 + '/approvals/' + mg.id, { status: 'approved', note: 'Manager confirmed' }, 'a'); ok('manager approval is recorded', r.status === 200); }
   r = await call('GET', '/api/admin/wf/requests?status=awaiting_admin', null, 'a'); ok('fully approved application appears for the admin', r.json.length === 1 && r.json[0].id === rq1);
   r = await call('GET', '/api/portal/requests', null, 'emp2'); ok('employee sees it waiting for admin; staff files hidden', r.json.requests[0].status === 'awaiting_admin' && r.json.requests[0].files.every((f) => f.by_kind !== 'staff'));
   r = await call('GET', '/api/portal/letter/relieving-letter', null, 'emp2'); ok('letter data locked until released', r.status === 404);
@@ -420,6 +422,11 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('POST', '/api/admin/wf/requests/' + rq2 + '/decision', { decision: 'reopen' }, 'a'); ok('admin reopens the application', r.status === 200);
   r = await call('POST', '/api/staff/requests/' + rq2 + '/decision', { decision: 'approved' }, 's3'); ok('finance approves after reopening', r.status === 200);
   r = await call('POST', '/api/portal/requests/' + rq2 + '/cancel', {}, 'emp2'); ok('employee cancels an open application', r.status === 200);
+  // a department marked required is added to every document
+  r = await call('POST', '/api/admin/wf/departments', { name: 'Legal Review', description: 'x', doc_keys: [], clr_owners: [], required: true, active: true }, 'a'); ok('admin creates a required department', r.status === 200);
+  r = await call('POST', '/api/portal/requests', { doc_key: 'id-card-copy', reason: '' }, 'emp2'); const rq3 = r.json.id;
+  r = await call('GET', '/api/admin/wf/requests/' + rq3, null, 'a'); ok('required department is added to any document', r.json.request.approvals.some((x) => x.dept_name === 'Legal Review'));
+  r = await call('POST', '/api/admin/wf/requests/' + rq3 + '/decision', { decision: 'approve', override: true }, 'a'); ok('administrator cannot skip required approvals', r.status === 400);
   // clearance sign-off by IT department
   r = await call('POST', '/api/admin/wf/staff', { dept_id: it.id, name: 'Ian IT', email: 'ian@x.in', role: 'approver', mode: 'password' }, 'a'); const ianTmp = r.json.temp_password;
   r = await call('POST', '/api/staff/login', { email: 'ian@x.in', password: ianTmp }, 's5'); jar.s5csrf = r.json.csrf;
