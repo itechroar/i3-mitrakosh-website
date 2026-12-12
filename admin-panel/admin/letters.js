@@ -255,8 +255,10 @@
   }
   function print(el) {
     var wrap = h('div', { 'class': 'i3print-root' }); wrap.appendChild(el.cloneNode(true));
+    var oldTitle = document.title, ref = el.querySelector('.ld-ref b'), tt = el.querySelector('.ld-title');
+    document.title = ((tt ? tt.textContent : 'Document') + ' ' + (ref ? ref.textContent.replace(/\//g, '-') : '')).trim();
     document.body.appendChild(wrap); document.body.classList.add('i3printing');
-    function done() { document.body.classList.remove('i3printing'); wrap.remove(); window.removeEventListener('afterprint', done); }
+    function done() { document.title = oldTitle; document.body.classList.remove('i3printing'); wrap.remove(); window.removeEventListener('afterprint', done); }
     window.addEventListener('afterprint', done); setTimeout(function () { window.print(); }, 100);
   }
   root.I3Letters = { build: build, print: print, KINDS: KINDS, openEditor: openEditor, hasTemplate: function (k) { return true; }, hasFields: function (k) { return !!(KINDS[k] && KINDS[k].f); }, dlong: dlong, words: words, inr: inr };

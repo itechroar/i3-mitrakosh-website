@@ -118,6 +118,21 @@
         h('div', { 'class': 'minis' }, [[s.awaiting, 'Waiting for your approval', '#/apps'], [s.in_review, 'With departments', '#/apps'], [s.released, 'Released', '#/apps'], [s.staff_active, 'Department members', '#/depts'], [s.staff_pending, 'Sign-ups to approve', '#/depts']].map(function (x) { return h('a', { 'class': 'mini', href: x[2] }, h('b', null, String(x[0])), h('span', null, x[1])); })));
       box.insertBefore(c, box.children[3] || null);
     }).catch(function () {});
+    api('GET', '/wf/analytics').then(function (a) {
+      var tot = a.status.reduce(function (t, x) { return t + x.n; }, 0); if (!tot) return; var relN = a.status.filter(function (x) { return x.status === 'released'; }).reduce(function (t, x) { return t + x.n; }, 0);
+      var C = { awaiting_admin: ['With you', 'var(--c-acc,#c4601f)'], in_review: ['With departments', 'var(--c-pri,#1f5a8a)'], released: ['Released', 'var(--c-sec,#1b7f70)'], rejected: ['Returned', '#c0392b'], cancelled: ['Cancelled', '#9aa7b5'] };
+      var bar = h('div', { 'class': 'ins-bar', role: 'img', 'aria-label': 'Applications by status' }, a.status.map(function (x) { var c = C[x.status] || ['', '#999']; return h('span', { title: c[0] + ': ' + x.n, style: 'width:' + (x.n / tot * 100) + '%;background:' + c[1] }); }));
+      var key = h('div', { 'class': 'ins-key' }, a.status.map(function (x) { var c = C[x.status] || ['', '#999']; return h('span', null, h('i', { style: 'background:' + c[1] }), c[0] + ' ' + x.n); }));
+      var mx = Math.max.apply(null, a.days.map(function (d) { return Math.max(d.created, d.released); }).concat([1]));
+      var trend = h('div', { 'class': 'ins-trend', role: 'img', 'aria-label': 'Applications created and released, last 30 days' }, a.days.map(function (d) { return h('div', { title: d.day + ': ' + d.created + ' applied, ' + d.released + ' released' }, h('i', { style: 'height:' + (d.created / mx * 100) + '%' }), h('b', { style: 'height:' + (d.released / mx * 100) + '%' })); }));
+      var dm = Math.max.apply(null, a.departments.map(function (d) { return d.waiting + d.approved + d.returned; }).concat([1]));
+      var dt = h('table', { 'class': 'tbl ins-dept' }, h('thead', null, h('tr', null, ['Department', 'Workload', 'Waiting', 'Avg days to decide'].map(function (t) { return h('th', null, t); }))), h('tbody', null, a.departments.map(function (d) { var t = d.waiting + d.approved + d.returned; return h('tr', null, h('td', null, h('b', null, d.name)), h('td', null, h('div', { 'class': 'ins-mini', title: d.approved + ' approved, ' + d.returned + ' returned, ' + d.waiting + ' waiting' }, h('span', { style: 'width:' + (d.approved / dm * 100) + '%;background:var(--c-sec,#1b7f70)' }), h('span', { style: 'width:' + (d.returned / dm * 100) + '%;background:#c0392b' }), h('span', { style: 'width:' + (d.waiting / dm * 100) + '%;background:var(--c-acc,#c4601f)' }))), h('td', null, String(d.waiting)), h('td', null, t ? String(d.avg_days) : '')); })));
+      var card = h('div', { 'class': 'card' }, h('h2', null, 'Application insights', h('a', { href: '#/apps', 'class': 'seeall' }, 'Open')),
+        h('div', { 'class': 'ins-top' }, h('div', null, h('b', { 'class': 'ins-big' }, String(tot)), h('span', null, 'applications in total')), h('div', null, h('b', { 'class': 'ins-big' }, relN ? (a.avg_days ? String(a.avg_days) : 'Under 1') : ''), h('span', null, relN ? 'average days to release' : 'No releases yet'))), bar, key,
+        h('h3', null, 'Last 30 days'), trend, h('p', { 'class': 'hint' }, 'Tall bar: applied. Short bar inside: released.'), h('h3', null, 'By department'), dt,
+        a.top.length ? h('div', null, h('h3', null, 'Most requested'), h('ol', { 'class': 'ins-top5' }, a.top.map(function (t) { return h('li', null, t.title, h('b', null, String(t.n))); }))) : null);
+      box.insertBefore(card, box.children[4] || null);
+    }).catch(function () {});
     api('GET', '/stats').then(function (s) {
       state.newCount = s.newCount;
       var max = Math.max.apply(null, s.days.map(function (d) { return d.n; }).concat([1]));
@@ -1095,8 +1110,8 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     paint();
     var m = modal(title || 'Document preview', wrap, [
       h('button', { type: 'button', 'class': 'sec', onclick: function () { letterheadDialog(function () { m.close(); toast('Open the document again to see the new letterhead'); }); } }, 'Letterhead'),
-      h('button', { type: 'button', 'class': 'sec', onclick: function () { final = false; paint(); I3Letters.print(wrap.firstChild); } }, 'Print draft'),
-      h('button', { type: 'button', onclick: function () { final = true; paint(); I3Letters.print(wrap.firstChild); } }, 'Print final'),
+      h('button', { type: 'button', 'class': 'sec', onclick: function () { final = false; paint(); I3Letters.print(wrap.firstChild); } }, 'Print or save draft as PDF'),
+      h('button', { type: 'button', onclick: function () { final = true; paint(); I3Letters.print(wrap.firstChild); } }, 'Print or save as PDF'),
       h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Close')], true);
     m.box && m.box.classList.add('xwide');
   }
@@ -1181,7 +1196,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
 
   // ----- applications (document requests)
   function applications() {
-    var root = h('div', null), filter = 'awaiting_admin', all = [];
+    var root = h('div', null), filter = 'awaiting_admin', all = [], term = '', deptF = '';
     var TABS = [['awaiting_admin', 'Needs your approval'], ['in_review', 'With departments'], ['rejected', 'Returned'], ['released', 'Released'], ['', 'All']];
     function load() { api('GET', '/wf/requests').then(function (l) { all = l; state.wfAwait = l.filter(function (x) { return x.status === 'awaiting_admin'; }).length; paint(); }).catch(fail); }
     function detail(id) {
@@ -1222,16 +1237,30 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
         var m = modal('New application for an employee', h('div', null, h('label', null, 'Employee', emp), h('label', null, 'Document', doc), h('label', null, 'Reason', why)), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () { api('POST', '/wf/requests', { emp_id: parseInt(emp.value, 10), doc_key: doc.value, reason: why.value }).then(function () { m.close(); toast('Application created and sent to the departments'); load(); }).catch(fail); } }, 'Create')]);
       }).catch(fail);
     }
+    function bulk() {
+      Promise.all([api('GET', '/exit/employees'), api('GET', '/wf/meta')]).then(function (r) {
+        var doc = h('select', { 'aria-label': 'Document' }, r[1].items.map(function (i) { return h('option', { value: i.key }, i.title); })), why = h('input', { type: 'text', maxlength: 500, placeholder: 'Reason (optional)', 'aria-label': 'Reason' }), boxes = [];
+        var list = h('div', { 'class': 'bulklist' }, r[0].map(function (e) { var cb = h('input', { type: 'checkbox', value: e.id }); boxes.push(cb); return h('label', { 'class': 'cb' }, cb, ' ' + e.name + (e.code ? ' (' + e.code + ')' : '')); }));
+        var all2 = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { var on = boxes.some(function (b) { return !b.checked; }); boxes.forEach(function (b) { b.checked = on; }); } }, 'Select or clear all');
+        var m = modal('Issue a document to several employees', h('div', null, h('p', { 'class': 'hint' }, 'Creates one application per employee. Each goes to the departments that handle the document.'), h('label', null, 'Document', doc), h('label', null, 'Reason', why), h('div', { style: 'margin:10px 0 6px' }, all2), list),
+          [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () { var ids = boxes.filter(function (b) { return b.checked; }).map(function (b) { return parseInt(b.value, 10); }); if (!ids.length) { toast('Choose at least one employee.', true); return; } api('POST', '/wf/requests/bulk', { doc_key: doc.value, emp_ids: ids, reason: why.value }).then(function (x) { m.close(); toast(x.created + ' created' + (x.skipped ? ', ' + x.skipped + ' skipped (already open)' : '')); load(); }).catch(fail); } }, 'Create applications')]);
+      }).catch(fail);
+    }
     function paint() {
       clear(root);
       root.appendChild(h('div', { 'class': 'xhead' }, h('div', null, h('h1', null, 'Applications'), h('p', { 'class': 'sub' }, 'Document applications from employees. They go to the departments first, then appear here for your approval.')),
-        h('div', { 'class': 'xacts' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { letterheadDialog(); } }, 'Letterhead and signature'), h('button', { type: 'button', onclick: newApp }, 'New application'))));
+        h('div', { 'class': 'xacts' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { letterheadDialog(); } }, 'Letterhead and signature'), h('a', { 'class': 'btn sec', href: '/api/admin/wf/requests.csv', download: 'applications.csv' }, 'Export CSV'), h('button', { type: 'button', 'class': 'sec', onclick: bulk }, 'Issue to several'), h('button', { type: 'button', onclick: newApp }, 'New application'))));
       root.appendChild(h('nav', { 'class': 'xtabs', 'aria-label': 'Filter' }, TABS.map(function (t) {
         var n = t[0] ? all.filter(function (x) { return x.status === t[0]; }).length : all.length;
         return h('a', { href: 'javascript:void 0', 'class': filter === t[0] ? 'on' : '', onclick: function (e) { e.preventDefault(); filter = t[0]; paint(); } }, t[1], h('span', { 'class': 'pill' }, String(n)));
       })));
-      var rows = all.filter(function (x) { return !filter || x.status === filter; });
-      if (!rows.length) { root.appendChild(h('div', { 'class': 'empty' }, filter === 'awaiting_admin' ? 'Nothing is waiting for your approval.' : 'No applications here.')); return; }
+      var dn = {}; all.forEach(function (x) { x.approvals.forEach(function (a) { dn[a.dept_name] = 1; }); });
+      var si = h('input', { type: 'search', placeholder: 'Search employee, code or document', 'aria-label': 'Search applications', value: term, oninput: function () { term = si.value; var pos = si.selectionStart; paint(); var n = root.querySelector('input[type=search]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } } });
+      var ds = h('select', { 'aria-label': 'Department', onchange: function () { deptF = ds.value; paint(); } }, [h('option', { value: '' }, 'All departments')].concat(Object.keys(dn).sort().map(function (n) { var o = h('option', { value: n }, n); if (n === deptF) o.selected = true; return o; })));
+      root.appendChild(h('div', { 'class': 'xfilter' }, si, ds));
+      var tl = term.trim().toLowerCase();
+      var rows = all.filter(function (x) { return (!filter || x.status === filter) && (!deptF || x.approvals.some(function (a) { return a.dept_name === deptF; })) && (!tl || (x.employee_name + ' ' + (x.emp_code || '') + ' ' + x.title).toLowerCase().indexOf(tl) > -1); });
+      if (!rows.length) { root.appendChild(h('div', { 'class': 'empty' }, filter === 'awaiting_admin' && !tl && !deptF ? 'Nothing is waiting for your approval.' : 'No applications here.')); return; }
       root.appendChild(h('div', { 'class': 'tblwrap card' }, h('table', { 'class': 'tbl' }, h('thead', null, h('tr', null, ['Employee', 'Document', 'Departments', 'Status', 'Applied'].map(function (x) { return h('th', null, x); }))),
         h('tbody', null, rows.map(function (q) { return h('tr', { 'class': 'clk', tabindex: '0', onclick: function () { detail(q.id); }, onkeydown: function (e) { if (e.key === 'Enter') detail(q.id); } },
           h('td', null, h('b', null, q.employee_name), h('small', { 'class': 'blk' }, q.emp_code || '')), h('td', null, q.title), h('td', null, q.approvals.length ? chipsOf(q.approvals) : h('small', null, 'Direct to admin')), h('td', null, h('span', { 'class': 'tag ' + RST[q.status][1] }, RST[q.status][0])), h('td', null, dd(q.created_at))); })))));

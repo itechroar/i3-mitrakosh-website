@@ -63,7 +63,7 @@
   document.addEventListener('DOMContentLoaded', function () {
     var bar = document.createElement('div');
     bar.setAttribute('style', 'position:fixed;z-index:99999;left:50%;bottom:14px;transform:translateX(-50%);background:#0b2447;color:#fff;font:500 13px Inter,system-ui,sans-serif;padding:9px 16px;border-radius:99px;box-shadow:0 8px 24px rgba(0,0,0,.3);max-width:92vw;text-align:center');
-    var hint = app === 'staff' ? ' Sign in with meera@i3mitrakosh.example and any password.' : app === 'verify' ? ' Try I3V-000003-D1A566.' : app === 'portal' ? ' Sign in with ID ' + ((data && data.demo && data.demo.id_no) || 'I3-EMP-001036') + ' and any password.' : ' Click Sign in if asked.';
+    var hint = app === 'staff' ? ' Sign in with meera@i3mitrakosh.example and any password.' : app === 'verify' ? ' Try I3V-000005-1377A7.' : app === 'portal' ? ' Sign in with ID ' + ((data && data.demo && data.demo.id_no) || 'I3-EMP-001036') + ' and any password.' : ' Click Sign in if asked.';
     bar.innerHTML = 'Demo with sample data. Changes are not saved.' + hint + ' <a href="../" style="color:#ffb775;margin-left:6px">All demos</a>';
     document.body.appendChild(bar);
     load().then(function (d) { if (app === 'portal') bar.innerHTML = bar.innerHTML.replace('I3-EMP-001036', d.demo.id_no); });

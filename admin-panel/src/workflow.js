@@ -95,12 +95,22 @@ async function shape(rows) {
   return rows.map((r) => ({ id: r.id, emp_id: r.emp_id, employee_name: r.employee_name, emp_code: r.emp_code, doc_key: r.doc_key, title: itemTitle(r.doc_key), reason: r.reason, status: r.status, admin_note: r.admin_note, decided_by: r.decided_by, decided_at: r.decided_at, created_at: r.created_at, created_by: r.created_by, data: r.data || {}, approvals: ap[r.id] || [], files: fl[r.id] || [] }));
 }
 const REQ_SQL = 'SELECT r.*, c.employee_name, c.employee_id AS emp_code FROM doc_requests r JOIN exit_case c ON c.id = r.emp_id';
+async function notifyReleased(r) {
+  try {
+    const mail = require('./mail'); if (!mail.configured || !mail.configured()) return;
+    const emp = (await q('SELECT * FROM exit_case WHERE id = $1', [r.emp_id])).rows[0]; const reg = (emp && emp.reg) || {};
+    const to = reg.personal_email || reg.work_email; if (!to) return;
+    const set = await letterSettings(), t = itemTitle(r.doc_key);
+    await mail.sendFile(to, set.company + ': your ' + t + ' is ready', 'Hello ' + (emp.employee_name || '').split(' ')[0] + ',\n\nYour ' + t + ' has been approved and released. Sign in to the employee portal and open Documents to view, print or save it.\n\nEvery released document carries a verification code that anyone can check on our website.\n\n' + set.company);
+  } catch (e) { console.error('release email failed:', e.message); }
+}
 async function releaseRequest(id, who, note) {
   const r = (await q('SELECT * FROM doc_requests WHERE id = $1', [id])).rows[0];
   await q("UPDATE doc_requests SET status = 'released', admin_note = $2, decided_by = $3, decided_at = now(), updated_at = now() WHERE id = $1", [id, clean(note, 500), who]);
   const today = new Date().toISOString().slice(0, 10);
   await q(`INSERT INTO emp_file (emp_id, item_key, status, ready_on, updated_at, updated_by) VALUES ($1,$2,'ready',$3,now(),$4)
     ON CONFLICT (emp_id, item_key) DO UPDATE SET status = CASE WHEN emp_file.status = 'taken' THEN 'taken' ELSE 'ready' END, ready_on = COALESCE(emp_file.ready_on, $3), updated_at = now(), updated_by = $4`, [r.emp_id, r.doc_key, today, who]);
+  notifyReleased(r);
 }
 
 // ---- letter data: everything the templates need, fetched from the employee's record
@@ -268,6 +278,31 @@ admin.delete('/requests/:id', wrap(async (req, res) => {
 admin.post('/requests/:id/files', takeFile, wrap(async (req, res) => { const f = await saveUpload(req, res, 'request', parseInt(req.params.id, 10), 'admin', req.session.user.name); if (f) res.json(f); }));
 admin.delete('/requests/:id/files/:fid', wrap(async (req, res) => res.json({ ok: await removeUpload(parseInt(req.params.fid, 10), 'request', parseInt(req.params.id, 10)) })));
 admin.get('/files/:fid', wrap(async (req, res) => sendUpload(res, parseInt(req.params.fid, 10))));
+admin.get('/analytics', wrap(async (req, res) => {
+  const st = (await q("SELECT status, count(*)::int AS n FROM doc_requests GROUP BY status")).rows;
+  const dept = (await q(`SELECT d.id, d.name, count(*) FILTER (WHERE a.status = 'pending' AND r.status = 'in_review')::int AS waiting, count(*) FILTER (WHERE a.status = 'approved')::int AS approved,
+      count(*) FILTER (WHERE a.status = 'rejected')::int AS returned, COALESCE(round(avg(EXTRACT(EPOCH FROM (a.decided_at - r.created_at)) / 86400) FILTER (WHERE a.decided_at IS NOT NULL)::numeric, 1), 0)::float AS avg_days
+    FROM departments d LEFT JOIN request_approvals a ON a.dept_id = d.id LEFT JOIN doc_requests r ON r.id = a.request_id WHERE d.active GROUP BY d.id, d.name ORDER BY d.name`)).rows;
+  const days = (await q(`SELECT to_char(g, 'YYYY-MM-DD') AS day, (SELECT count(*) FROM doc_requests WHERE created_at::date = g)::int AS created, (SELECT count(*) FROM doc_requests WHERE status = 'released' AND decided_at::date = g)::int AS released
+    FROM generate_series(current_date - 29, current_date, '1 day') g ORDER BY g`)).rows;
+  const top = (await q("SELECT doc_key, count(*)::int AS n FROM doc_requests GROUP BY doc_key ORDER BY n DESC, doc_key LIMIT 6")).rows.map((x) => ({ key: x.doc_key, title: itemTitle(x.doc_key), n: x.n }));
+  const avg = (await q("SELECT COALESCE(round(avg(EXTRACT(EPOCH FROM (decided_at - created_at)) / 86400)::numeric, 1), 0)::float AS d FROM doc_requests WHERE status = 'released'")).rows[0].d;
+  res.json({ status: st, departments: dept, days, top, avg_days: avg });
+}));
+const csvCell = (v) => { let t = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+admin.get('/requests.csv', wrap(async (req, res) => {
+  const rows = await shape((await q(REQ_SQL + ' ORDER BY r.created_at DESC LIMIT 5000')).rows);
+  const head = ['Application', 'Employee', 'Employee code', 'Document', 'Status', 'Applied on', 'Departments', 'Reason'];
+  const out = [head.map(csvCell).join(',')].concat(rows.map((r) => [r.id, r.employee_name, r.emp_code, r.title, r.status, String(r.created_at).slice(0, 10), (r.approvals || []).map((a) => a.dept_name + ': ' + a.status).join('; '), r.reason].map(csvCell).join(',')));
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="applications.csv"', 'Cache-Control': 'no-store' }); res.send('\ufeff' + out.join('\r\n'));
+}));
+admin.post('/requests/bulk', wrap(async (req, res) => {
+  const b = req.body || {}, ids = Array.isArray(b.emp_ids) ? b.emp_ids.map((x) => parseInt(x, 10)).filter(Boolean).slice(0, 200) : [];
+  if (!ids.length) return bad(res, 'Choose at least one employee.');
+  let created = 0, skipped = 0;
+  for (const id of ids) { const r = await createRequest(id, clean(b.doc_key, 60), clean(b.reason, 500), 'admin'); if (r.error) { if (/Choose a document/.test(r.error)) return bad(res, r.error); skipped++; } else created++; }
+  res.json({ created, skipped });
+}));
 admin.get('/summary', wrap(async (req, res) => {
   const c = (await q(`SELECT (SELECT count(*) FROM doc_requests WHERE status = 'awaiting_admin')::int AS awaiting, (SELECT count(*) FROM doc_requests WHERE status = 'in_review')::int AS in_review,
     (SELECT count(*) FROM doc_requests WHERE status = 'released')::int AS released, (SELECT count(*) FROM departments WHERE active)::int AS departments,

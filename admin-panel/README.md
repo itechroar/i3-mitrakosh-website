@@ -118,3 +118,11 @@ Optional `.env` settings: `PORTAL_LOGIN_LIMIT` (sign-in attempts per 15 minutes 
 ### Employee file
 
 The **Employee file** tab lists every document in an employee's file (offer letter, appointment letter, payslips, increment letters, exit documents and more) with a status of Pending, Ready, Taken or N/A, plus dates and a reference. Attach a PDF, PNG, JPG or Word file (5 MB) to any item; files are kept in `private/employee-file/`, which is not served publicly and is excluded from git. Items that are ready can be emailed (needs the SMTP lines in `.env`; otherwise use *Open in my mail app*) or printed. *Print statement* gives a one-page list of what is taken and what is left.
+
+## Enhancements in this version
+
+- **Application insights** on the admin dashboard: status mix, 30-day trend, per-department workload, most requested documents, average days to release.
+- **Applications screen**: search, department filter, **Export CSV**, and **Issue to several** (create the same application for many employees at once).
+- **Email on release**: when SMTP is configured in Settings, the employee gets an email when a document is released.
+- **PDF**: every document preview has "Print or save as PDF" (use the browser's Save as PDF; the file name is set from the document and reference).
+- **Public site**: scroll progress bar, back-to-top button, an FAQ section (sample text, edit in `enhance.js`), and icons on headings.

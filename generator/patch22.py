@@ -30,9 +30,9 @@ for f in glob.glob('web/*.html'):
     if f.endswith('index.html'): t=t.replace('</style>',EXTRA+'</style>',1)
     t=themeify_html(t)
     if '<link rel="stylesheet" href="theme.css">' not in t:
-        t=t.replace('</head>','<link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="icons.css"><script src="theme.js" defer></script><script src="icons.js" defer></script></head>',1)
+        t=t.replace('</head>','<link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="enhance.css"><script src="theme.js" defer></script><script src="icons.js" defer></script><script src="enhance.js" defer></script></head>',1)
     open(f,'w',encoding='utf-8').write(t)
 print('theme applied')
 
 import shutil
-for f in ('theme.css','theme.js','icons.css','icons.js'): shutil.copy(f,'web/'+f)
+for f in ('theme.css','theme.js','icons.css','icons.js','enhance.css','enhance.js'): shutil.copy(f,'web/'+f)

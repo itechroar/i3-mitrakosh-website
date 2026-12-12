@@ -212,7 +212,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
 
     function viewLetter(x) {
       api('GET', '/letter/' + x.key).then(function (L) {
-        var doc = I3Letters.build(x.key, L, { title: x.title }), ov = h('div', { 'class': 'ov', role: 'dialog', 'aria-modal': 'true' }), box = h('div', { 'class': 'box wide xwide' }, h('h2', null, x.title), h('div', { 'class': 'lprev' }, doc), h('div', { 'class': 'btns' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { ov.remove(); } }, 'Close'), h('button', { type: 'button', onclick: function () { I3Letters.print(doc); } }, 'Print')));
+        var doc = I3Letters.build(x.key, L, { title: x.title }), ov = h('div', { 'class': 'ov', role: 'dialog', 'aria-modal': 'true' }), box = h('div', { 'class': 'box wide xwide' }, h('h2', null, x.title), h('div', { 'class': 'lprev' }, doc), h('div', { 'class': 'btns' }, h('button', { type: 'button', 'class': 'sec', onclick: function () { ov.remove(); } }, 'Close'), h('button', { type: 'button', onclick: function () { I3Letters.print(doc); } }, 'Print or save as PDF')));
         ov.appendChild(box); ov.addEventListener('mousedown', function (e) { if (e.target === ov) ov.remove(); }); document.body.appendChild(ov);
       }).catch(function (e) { toast(e.message, true); });
     }
