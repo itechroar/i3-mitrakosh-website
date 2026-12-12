@@ -1138,7 +1138,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var own = h('fieldset', { 'class': 'chk' }, h('legend', null, 'Clearance items this department signs off'), meta.owners.map(function (o) { var c = h('input', { type: 'checkbox' }); c.checked = d.clr_owners.indexOf(o) > -1; owners[o] = c; return h('label', { 'class': 'cb' }, c, o); }));
       var body = h('div', null, h('label', null, 'Department name', name), h('label', null, 'Description', desc),
         h('p', { 'class': 'hint' }, 'Choose the documents this department approves. When an employee applies for one of them, it reaches this department automatically.'), groups, own,
-        h('label', { 'class': 'cb' }, req, 'Required for every document (use for HR and reporting managers)'), h('label', { 'class': 'cb' }, open, 'Let people request an account from the department sign-up page (you approve each one)'), h('label', { 'class': 'cb' }, act, 'Department is active'));
+        h('label', { 'class': 'cb' }, req, 'Required for every document (for example reporting managers)'), h('label', { 'class': 'cb' }, open, 'Let people request an account from the department sign-up page (you approve each one)'), h('label', { 'class': 'cb' }, act, 'Department is active'));
       var m = modal(d.id ? 'Edit department' : 'New department', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), h('button', { type: 'button', onclick: function () {
         var p = { name: name.value, description: desc.value, signup_open: open.checked, required: req.checked, active: act.checked, doc_keys: Object.keys(docs).filter(function (k) { return docs[k].checked; }), clr_owners: Object.keys(owners).filter(function (k) { return owners[k].checked; }) };
         api(d.id ? 'PUT' : 'POST', '/wf/departments' + (d.id ? '/' + d.id : ''), p).then(function () { m.close(); toast('Saved'); load(); }).catch(fail); } }, 'Save')], true);
@@ -1229,7 +1229,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
           btns.push(h('button', { type: 'button', 'class': 'sec', onclick: function () { api('POST', '/wf/requests/' + id + '/decision', { decision: 'reopen' }).then(function () { toast('Sent back to the departments'); reload(); }).catch(fail); } }, 'Send back to departments'));
           btns.push(h('button', { type: 'button', onclick: function () {
             api('POST', '/wf/requests/' + id + '/decision', { decision: 'approve', note: note.value }).then(function () { toast('Approved and released to the employee'); reload(); }).catch(fail); } }, 'Approve and release'));
-          if (q.status !== 'awaiting_admin') btns[btns.length - 1].disabled = true, btns[btns.length - 1].title = 'Every department, HR and the reporting manager must approve first';
+          if (q.status !== 'awaiting_admin') btns[btns.length - 1].disabled = true, btns[btns.length - 1].title = 'Every department and the reporting manager must approve first';
         }
         var m = modal('Application #' + q.id, body, btns, true);
       }).catch(fail);

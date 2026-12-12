@@ -87,7 +87,7 @@ async function recompute(id) {
     if (st === 'rejected') notify('emp', rq.emp_id, 'Application returned', 'Your ' + t + ' application needs a change. Open Applications to see the note.', '#/dashboard/applications');
   }
 }
-// every open application must also be approved by the departments marked "required" (HR, reporting managers)
+// every open application must also be approved by the departments marked "required" (reporting managers)
 async function addRequired() {
   const ids = (await q(`INSERT INTO request_approvals (request_id, dept_id)
     SELECT r.id, d.id FROM doc_requests r CROSS JOIN departments d
@@ -557,7 +557,7 @@ async function seedDefaults() {
     ['IT and Engineering', 'Laptops, accounts and system access.', [], ['IT', 'Engineering']],
     ['Admin and Delivery', 'Cards, facilities and client handover.', ['id-card-copy'], ['Admin', 'Delivery']],
   ];
-  for (const [n, d, k, o] of D) await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners, required, signup_open) VALUES ($1,$2,$3,$4,$5,$6,$7)', [n, slugify(n), d, k, o, /^(Human|Reporting)/.test(n), /^Reporting/.test(n)]);
+  for (const [n, d, k, o] of D) await q('INSERT INTO departments (name, slug, description, doc_keys, clr_owners, required, signup_open) VALUES ($1,$2,$3,$4,$5,$6,$7)', [n, slugify(n), d, k, o, /^Reporting/.test(n), /^Reporting/.test(n)]);
   return true;
 }
 async function verify(code) {

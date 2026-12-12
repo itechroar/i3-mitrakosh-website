@@ -356,7 +356,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   await pool.query('TRUNCATE doc_requests, request_approvals, uploads, staff, departments RESTART IDENTITY CASCADE');
   const WF = require('../src/workflow'); await WF.seedDefaults();
   r = await call('GET', '/api/admin/wf/departments', null, 'e'); ok('editor cannot see departments', r.status === 403);
-  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('default departments exist', r.status === 200 && r.json.length === 5 && r.json.filter((d) => d.required).length === 2);
+  r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('default departments exist', r.status === 200 && r.json.length === 5 && r.json.filter((d) => d.required).length === 1);
   const hr = r.json.find((d) => /Human/.test(d.name)), fin = r.json.find((d) => /Finance/.test(d.name)), it = r.json.find((d) => /IT/.test(d.name));
   r = await call('POST', '/api/admin/wf/departments', { name: 'Legal', doc_keys: ['nda-noncompete', 'nope'], clr_owners: [], signup_open: true }, 'a'); ok('admin creates a department', r.status === 200); const legal = r.json.id;
   r = await call('POST', '/api/admin/wf/departments', { name: 'Legal' }, 'a'); ok('duplicate department refused', r.status === 400);

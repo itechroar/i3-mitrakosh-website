@@ -134,11 +134,11 @@ The **Employee file** tab lists every document in an employee's file (offer lett
 - **Approval sign-off:** a released document lists the departments that approved it, with the date, above its verification code. The signatory's signature image and company seal are set under Applications, Letterhead and signature.
 - **Phones:** the admin menu becomes a scrolling bar, tables scroll sideways, and the employee and department headers wrap.
 
-## Complete approval before any document is released
+## Reporting manager approval before release
 
-Every document now goes through the same chain: **the departments that handle it, Human Resources, the reporting manager, and finally the administrator.** Nothing reaches the employee until all of them have approved, and the administrator can no longer skip a missing approval.
+Every document now also needs approval from the employee's **reporting manager**. The full chain is: the departments that handle the document (HR for letters, Finance for payroll documents, and so on), the reporting manager, and finally the administrator. Nothing reaches the employee until all of them have approved, and the administrator can no longer skip a missing approval.
 
-- Under Departments, tick **Required for every document** on a department to add it to every application. New installs start with Human Resources and **Reporting Managers** marked required. Add each manager as a member of the Reporting Managers department (sign-up link or invite).
-- Turning the option on also adds that department to applications that are already open.
-- If a manager has no account, the administrator can record their approval from the application screen (Departments section), and the note is kept on the record.
-- Upgrading: run `node scripts/migrate.js`. Human Resources becomes required automatically; create a Reporting Managers department and mark it required to add the manager step.
+- New installs include a **Reporting Managers** department marked "Required for every document". Add each manager as a member of it (sign-up link or invite).
+- On an existing install, create a department called Reporting Managers under Departments and tick **Required for every document**. Open applications get the manager step added too.
+- If a manager has no account, the administrator can record their approval on the application screen, with a note.
+- Run `node scripts/migrate.js` when upgrading.
