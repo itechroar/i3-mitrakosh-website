@@ -153,7 +153,9 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       clear(root);
       var s = stat();
       root.appendChild(h('div', { 'class': 'pbar-top noprint' }, h('div', { 'class': 'pbar-in' }, h('div', { 'class': 'lg' }, 'I3'), h('div', null, h('b', null, d.case.company || 'I3 Mitrakosh Infotech'), h('small', null, 'Employee exit portal')), h('div', { 'class': 'sp' }),
-        h('div', { 'class': 'who' }, h('b', null, d.case.name), h('small', null, d.numbers.id)), h('button', { onclick: function () { api('POST', '/logout').then(function () { location.hash = '#/login'; render(); }); } }, 'Sign out'))));
+        h('div', { 'class': 'who' }, h('b', null, d.case.name), h('small', null, d.numbers.id)), h('span', { 'class': 'bellhost' }), h('button', { onclick: function () { api('POST', '/logout').then(function () { location.hash = '#/login'; render(); }); } }, 'Sign out'))));
+      var bh = root.querySelector('.bellhost');
+      if (bh && window.I3Bell) I3Bell.mount(bh, { load: function () { return api('GET', '/notifications'); }, markRead: function () { return api('POST', '/notifications/read', {}); }, go: function (l) { if (l) { location.hash = l; render(); } } });
       var w = h('div', { 'class': 'pwrap' });
       w.appendChild(h('div', { 'class': 'plock' }, xicon(LOCK, 20), h('div', null, h('b', null, 'Your records are locked'), h('span', null, 'You can view everything here but cannot change it. To correct a detail, ask HR.'))));
       w.appendChild(h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Sections' }, TABS.map(function (t) {

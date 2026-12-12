@@ -434,3 +434,18 @@ fieldset.chk legend{font-weight:700;font-size:13px;padding:0 6px;color:var(--nav
 .ins-trend i{position:absolute;bottom:0;left:0;right:0;background:var(--c-pri-t,#cfe0ef);border-radius:3px 3px 0 0;min-height:2px}.ins-trend b{position:absolute;bottom:0;left:22%;right:22%;background:var(--c-sec,#1b7f70);border-radius:3px 3px 0 0}
 .ins-mini{display:flex;height:10px;border-radius:99px;overflow:hidden;background:#eef0f4;min-width:120px}.ins-mini span{display:block}
 .ins-top5{margin:0;padding-left:20px}.ins-top5 li{padding:4px 0}.ins-top5 b{float:right}
+/* phones: compact top bar with a scrolling menu */
+@media (max-width:860px){
+  .side{position:sticky;top:0;z-index:30;flex-direction:column;align-items:stretch;gap:6px;padding:10px 12px 8px}
+  .side .brand{margin:0;padding:0;padding-right:48px}
+  .side nav{flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0;padding-bottom:4px;scrollbar-width:thin}
+  .side nav .navh{display:none}
+  .side nav a{flex:none;white-space:nowrap;margin:0;padding:8px 12px}
+  .side .who{display:flex;align-items:center;justify-content:space-between;margin:0;padding:0;border:0;font-size:12px}
+  .side .who div{display:none}.side .who button{width:auto;margin:0;padding:4px 12px}
+  main{min-width:0;padding:20px 14px 60px}
+  main .card,main .box{overflow-x:auto}
+  main table{min-width:520px}
+  .xfilter select{flex:1 1 100%}
+  .tabs,.xtabs{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}
+}

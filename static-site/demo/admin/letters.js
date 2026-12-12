@@ -88,7 +88,8 @@
       h('div', null, h('b', null, released ? 'Digitally verified document' : 'Not yet released'), h('span', null, 'Verification code: ', h('b', null, R.code)), h('span', null, released ? 'Scan the code, or enter it at ' + base.replace(/^https?:\/\//, '') + ' to confirm this document is genuine.' : 'This copy is valid only after the administrator releases it.')));
   }
   function foot(L, ref, R, released) {
-    return h('footer', { 'class': 'ld-foot' }, verifyBlock(R, ref, released), h('div', { 'class': 'ld-fr' }, barcode(ref, 30), h('span', null, 'Computer-generated document. Alteration makes it invalid.')));
+    var ap = released && R && R.approvals && R.approvals.length ? h('div', { 'class': 'ld-appr' }, h('b', null, 'Approved digitally by'), R.approvals.map(function (a) { return h('span', null, a.dept + (a.by ? ': ' + a.by : '') + (a.on ? ', ' + dlong(a.on) : '')); })) : null;
+    return h('footer', { 'class': 'ld-foot' }, ap, verifyBlock(R, ref, released), h('div', { 'class': 'ld-fr' }, barcode(ref, 30), h('span', null, 'Computer-generated document. Alteration makes it invalid.')));
   }
   function micro(L) { var t = (L.company || '').toUpperCase() + ' · ORIGINAL · ', s = ''; for (var i = 0; i < 14; i++) s += t; return h('div', { 'class': 'ld-micro', 'aria-hidden': 'true' }, s); }
   function stamp(R, released) { return released ? h('div', { 'class': 'ld-stamp', 'aria-hidden': 'true' }, h('b', null, 'VERIFIED'), h('span', null, R.code)) : null; }

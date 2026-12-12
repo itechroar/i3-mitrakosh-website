@@ -72,12 +72,20 @@ async function removeUpload(id, scope, ref) {
 }
 
 // ---- requests
+async function notify(aud, audId, title, body, link) {
+  try { await q('INSERT INTO notifications (aud, aud_id, title, body, link) VALUES ($1,$2,$3,$4,$5)', [aud, audId || 0, clean(title, 120), clean(body, 300), clean(link, 120)]); } catch (e) { console.error('notify failed:', e.message); }
+}
 async function recompute(id) {
   const r = (await q('SELECT status FROM doc_requests WHERE id = $1', [id])).rows[0];
   if (!r || ['released', 'cancelled'].includes(r.status)) return;
   const a = (await q('SELECT status FROM request_approvals WHERE request_id = $1', [id])).rows;
   const st = a.some((x) => x.status === 'rejected') ? 'rejected' : a.every((x) => x.status === 'approved') ? 'awaiting_admin' : 'in_review';
   await q('UPDATE doc_requests SET status = $2, updated_at = now() WHERE id = $1', [id, st]);
+  if (st !== r.status) {
+    const rq = (await q('SELECT emp_id, doc_key FROM doc_requests WHERE id = $1', [id])).rows[0]; const t = itemTitle(rq.doc_key);
+    if (st === 'awaiting_admin') notify('admin', 0, 'Ready for release', t + ' (application #' + id + ') has every department approval.', '#/apps');
+    if (st === 'rejected') notify('emp', rq.emp_id, 'Application returned', 'Your ' + t + ' application needs a change. Open Applications to see the note.', '#/dashboard/applications');
+  }
 }
 async function createRequest(empId, docKey, reason, by) {
   if (!item(docKey)) return { error: 'Choose a document from the list.' };
@@ -86,6 +94,8 @@ async function createRequest(empId, docKey, reason, by) {
   const r = (await q('INSERT INTO doc_requests (emp_id, doc_key, reason, created_by) VALUES ($1,$2,$3,$4) RETURNING id', [empId, docKey, clean(reason, 500), by])).rows[0];
   await q('INSERT INTO request_approvals (request_id, dept_id) SELECT $1, id FROM departments WHERE active AND $2 = ANY(doc_keys)', [r.id, docKey]);
   await recompute(r.id);
+  (await q('SELECT s.id FROM staff s JOIN request_approvals a ON a.dept_id = s.dept_id WHERE a.request_id = $1 AND s.status = $2', [r.id, 'active'])).rows.forEach((s2) => notify('staff', s2.id, 'New application', itemTitle(docKey) + ' (application #' + r.id + ') is waiting for your department.', '#/'));
+  if (by === 'employee') notify('admin', 0, 'New application', itemTitle(docKey) + ' requested by an employee (application #' + r.id + ').', '#/apps');
   return { id: r.id };
 }
 async function shape(rows) {
@@ -110,6 +120,7 @@ async function releaseRequest(id, who, note) {
   const today = new Date().toISOString().slice(0, 10);
   await q(`INSERT INTO emp_file (emp_id, item_key, status, ready_on, updated_at, updated_by) VALUES ($1,$2,'ready',$3,now(),$4)
     ON CONFLICT (emp_id, item_key) DO UPDATE SET status = CASE WHEN emp_file.status = 'taken' THEN 'taken' ELSE 'ready' END, ready_on = COALESCE(emp_file.ready_on, $3), updated_at = now(), updated_by = $4`, [r.emp_id, r.doc_key, today, who]);
+  notify('emp', r.emp_id, 'Document released', 'Your ' + itemTitle(r.doc_key) + ' is ready. Open Documents to view or print it.', '#/dashboard/documents');
   notifyReleased(r);
 }
 
@@ -126,6 +137,7 @@ function cleanData(b) {
   return o;
 }
 async function letterData(emp, rq) {
+  const apr = rq ? (await q("SELECT d.name AS dept, a.decided_by, a.decided_at FROM request_approvals a JOIN departments d ON d.id = a.dept_id WHERE a.request_id = $1 AND a.status = 'approved' ORDER BY a.decided_at", [rq.id])).rows.map((x) => ({ dept: x.dept, by: String(x.decided_by || '').replace(/\s*\(.*\)$/, '').replace(/^.*@.*$/, ''), on: x.decided_at ? new Date(x.decided_at).toISOString().slice(0, 10) : '' })) : [];
   const v = emp.reg || {}; const d = (x) => (x ? String(x).slice(0, 10) : '');
   const jd = d(emp.joining_date) || v.joining_date || '', lwd = d(emp.last_working_day) || v.last_working_day || '';
   const t = EX.tenure(jd, lwd || null);
@@ -134,7 +146,7 @@ async function letterData(emp, rq) {
     employee: { name: emp.employee_name, code: emp.employee_id, designation: emp.designation || v.designation || '', department: v.department || '', grade: v.grade || '', location: v.work_location || '', manager: v.reporting_manager || '', joining_date: jd, resignation_date: d(emp.resignation_date) || v.resignation_date || '', last_working_day: lwd, resignation_accepted_on: v.resignation_accepted_on || '', father_name: v.father_name || '', gender: v.gender || '', address: v.current_address || '', email: v.personal_email || '', tenure: t ? t.text : '', skills: v.primary_skills || '', pan: EX.mask(v.pan), uan: EX.mask(v.uan), notice_days: v.notice_period_days || '' },
     clearance: EX.CLEARANCE.map((c) => ({ owner: c.owner, title: c.title, status: (cl[c.key] || {}).status || 'pending', cleared_on: (cl[c.key] || {}).cleared_on ? String(cl[c.key].cleared_on).slice(0, 10) : '' })),
     numbers: { registration: emp.reg_no || '', id: emp.id_no || '' },
-    request: rq ? { id: rq.id, key: rq.doc_key, title: itemTitle(rq.doc_key), status: rq.status, released_on: rq.status === 'released' && rq.decided_at ? String(rq.decided_at.toISOString ? rq.decided_at.toISOString() : rq.decided_at).slice(0, 10) : '', data: rq.data || {}, code: vcode(rq.id) } : null };
+    request: rq ? { id: rq.id, key: rq.doc_key, title: itemTitle(rq.doc_key), status: rq.status, released_on: rq.status === 'released' && rq.decided_at ? String(rq.decided_at.toISOString ? rq.decided_at.toISOString() : rq.decided_at).slice(0, 10) : '', data: rq.data || {}, code: vcode(rq.id), approvals: apr } : null };
 }
 
 // =============================== admin router (mounted behind admin sign-in + adminOnly)
@@ -256,7 +268,7 @@ admin.post('/requests/:id/decision', wrap(async (req, res) => {
     if (r.status === 'released') return bad(res, 'Already released.');
     await releaseRequest(id, who, b.note); return res.json({ ok: true });
   }
-  if (b.decision === 'reject') { await q("UPDATE doc_requests SET status = 'rejected', admin_note = $2, decided_by = $3, decided_at = now(), updated_at = now() WHERE id = $1", [id, clean(b.note, 500), who]); return res.json({ ok: true }); }
+  if (b.decision === 'reject') { await q("UPDATE doc_requests SET status = 'rejected', admin_note = $2, decided_by = $3, decided_at = now(), updated_at = now() WHERE id = $1", [id, clean(b.note, 500), who]); notify('emp', r.emp_id, 'Application returned', 'Your ' + itemTitle(r.doc_key) + ' application was returned by the administrator.', '#/dashboard/applications'); return res.json({ ok: true }); }
   if (b.decision === 'reopen') { await q("UPDATE request_approvals SET status = 'pending', note = '', decided_by = '', decided_at = NULL WHERE request_id = $1", [id]); await q("UPDATE doc_requests SET status = 'in_review', updated_at = now() WHERE id = $1", [id]); await recompute(id); return res.json({ ok: true }); }
   bad(res, 'Unknown decision.');
 }));
@@ -278,6 +290,22 @@ admin.delete('/requests/:id', wrap(async (req, res) => {
 admin.post('/requests/:id/files', takeFile, wrap(async (req, res) => { const f = await saveUpload(req, res, 'request', parseInt(req.params.id, 10), 'admin', req.session.user.name); if (f) res.json(f); }));
 admin.delete('/requests/:id/files/:fid', wrap(async (req, res) => res.json({ ok: await removeUpload(parseInt(req.params.fid, 10), 'request', parseInt(req.params.id, 10)) })));
 admin.get('/files/:fid', wrap(async (req, res) => sendUpload(res, parseInt(req.params.fid, 10))));
+// notifications: one small set of routes mounted for each audience
+function notifRoutes(router, who, mw) {
+  mw = mw || ((req, res, next) => next());
+  router.get('/notifications', mw, wrap(async (req, res) => {
+    const [aud, id] = who(req);
+    const rows = (await q('SELECT id, title, body, link, is_read, created_at FROM notifications WHERE aud = $1 AND aud_id = $2 ORDER BY created_at DESC LIMIT 30', [aud, id])).rows;
+    res.json({ unread: rows.filter((n) => !n.is_read).length, items: rows });
+  }));
+  router.post('/notifications/read', mw, wrap(async (req, res) => {
+    const [aud, id] = who(req);
+    await q('UPDATE notifications SET is_read = true WHERE aud = $1 AND aud_id = $2 AND is_read = false', [aud, id]);
+    await q("DELETE FROM notifications WHERE is_read AND created_at < now() - interval '60 days'");
+    res.json({ ok: true });
+  }));
+}
+notifRoutes(admin, () => ['admin', 0]);
 admin.get('/analytics', wrap(async (req, res) => {
   const st = (await q("SELECT status, count(*)::int AS n FROM doc_requests GROUP BY status")).rows;
   const dept = (await q(`SELECT d.id, d.name, count(*) FILTER (WHERE a.status = 'pending' AND r.status = 'in_review')::int AS waiting, count(*) FILTER (WHERE a.status = 'approved')::int AS approved,
@@ -394,6 +422,7 @@ staff.get('/me', (req, res, next) => (req.session && req.session.staffId ? next(
   res.json({ staff: sOut(req.staff, req.dept), csrf: req.session.csrf, counts: c, items: EX.EMPFILE.map((d) => ({ key: d.key, title: d.title })), clearance: EX.CLEARANCE.map((c2) => ({ key: c2.key, owner: c2.owner, title: c2.title, detail: c2.detail })) });
 }));
 staff.use(staffAuth);
+notifRoutes(staff, (req) => ['staff', req.staff.id]);
 const deptRequest = async (req, res) => {
   const rows = (await q(REQ_SQL + ' WHERE r.id = $1 AND EXISTS (SELECT 1 FROM request_approvals a WHERE a.request_id = r.id AND a.dept_id = $2)', [req.params.id, req.dept.id])).rows;
   if (!rows[0]) { bad(res, 'Application not found.', 404); return null; } return rows[0];
@@ -477,6 +506,7 @@ staff.use((err, req, res, next) => { console.error(err); res.status(500).json({ 
 
 // =============================== employee portal additions
 function mountPortal(router, me) {
+  notifRoutes(router, (req) => ['emp', req.emp.id], me);
   router.get('/requests', me, wrap(async (req, res) => {
     const rows = (await q(REQ_SQL + ' WHERE r.emp_id = $1 ORDER BY r.created_at DESC', [req.emp.id])).rows;
     const out = await shape(rows);

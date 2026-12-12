@@ -232,3 +232,15 @@ CREATE TABLE IF NOT EXISTS uploads (
 CREATE INDEX IF NOT EXISTS uploads_ref ON uploads (scope, ref_id);
 
 ALTER TABLE doc_requests ADD COLUMN IF NOT EXISTS data jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id serial PRIMARY KEY,
+  aud text NOT NULL CHECK (aud IN ('admin','staff','emp')),
+  aud_id int NOT NULL DEFAULT 0,
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  link text NOT NULL DEFAULT '',
+  is_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_aud_idx ON notifications (aud, aud_id, is_read, created_at DESC);

@@ -23,6 +23,9 @@
     var kind = m[1], path = m[2] || '/', method = ((opt && opt.method) || 'GET').toUpperCase();
     return load().then(function (d) {
       if (kind === 'verify') { var vc = decodeURIComponent(path.slice(1)).toUpperCase(); return J(d.verify[vc] || { found: false }); }
+      var np = path.replace(/^\/wf/, '');
+      if (np === '/notifications') { var now = Date.now(); var L = { admin: [['Ready for release', 'Experience letter (application #7) has every department approval.', '#/apps'], ['New application', 'Salary payslips requested by an employee (application #4).', '#/apps']], staff: [['New application', 'No dues certificate (application #8) is waiting for your department.', '#/']], portal: [['Document released', 'Your Relieving letter is ready. Open Documents to view or print it.', '#/dashboard/documents']] }[kind] || []; return J({ unread: L.length, items: L.map(function (x, i) { return { id: i + 1, title: x[0], body: x[1], link: x[2], is_read: false, created_at: new Date(now - (i + 1) * 3600000).toISOString() }; }) }); }
+      if (np === '/notifications/read') return J({ ok: true });
       if (kind === 'staff') {
         if (path === '/me') return store.getItem('demo_staff') ? J(d.staff['/me']) : J({ error: 'Please sign in.' }, 401);
         if (path === '/login') { store.setItem('demo_staff', '1'); return J({ ok: true, csrf: 'demo' }); }

@@ -100,13 +100,16 @@
       if (n[0] === 'exit' && state.exitAttn) a.appendChild(h('span', { 'class': 'badge' }, state.exitAttn));
       nav.appendChild(a);
     });
-    return h('div', { 'class': 'shell' },
+    var shellEl = h('div', { 'class': 'shell' },
       h('aside', { 'class': 'side' }, h('div', { 'class': 'brand' }, h('i', null, 'I3'), h('span', null, 'I3 Mitrakosh', h('small', null, 'Website admin'))), nav,
         h('div', { 'class': 'who' }, h('b', null, state.user.name), state.user.role === 'admin' ? 'Administrator' : 'Editor',
           h('div', null, h('a', { href: '/', target: '_blank', rel: 'noopener', 'class': 'sidelinks' }, 'View website'),
             h('a', { href: '#/password', 'class': 'sidelinks' }, 'Change password')),
           h('button', { onclick: function () { api('POST', '/logout', {}).then(function () { state.user = null; render(); }); } }, 'Sign out'))),
       h('main', null, content));
+    var oldBell = document.querySelector('.bell-fixed'); if (oldBell) oldBell.remove();
+    if (window.I3Bell && state.user.role === 'admin') { var bf = h('div', { 'class': 'bell-fixed' }); document.body.appendChild(bf); I3Bell.mount(bf, { load: function () { return api('GET', '/wf/notifications'); }, markRead: function () { return api('POST', '/wf/notifications/read', {}); }, go: function (l) { if (l) location.hash = l; } }); }
+    return shellEl;
   }
 
   // ---------- dashboard

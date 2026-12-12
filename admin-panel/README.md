@@ -126,3 +126,10 @@ The **Employee file** tab lists every document in an employee's file (offer lett
 - **Email on release**: when SMTP is configured in Settings, the employee gets an email when a document is released.
 - **PDF**: every document preview has "Print or save as PDF" (use the browser's Save as PDF; the file name is set from the document and reference).
 - **Public site**: scroll progress bar, back-to-top button, an FAQ section (sample text, edit in `enhance.js`), and icons on headings.
+
+## Dark mode, notifications, sign-off and phones
+
+- **Dark mode:** the round button above the Colours button switches light and dark on the admin, employee and department apps. The choice is remembered per browser. Printed documents always stay white.
+- **Notifications:** a bell shows updates for each audience. Departments are told about new applications, the administrator when an application is ready for release, and employees when an application is returned or released. Run `node scripts/migrate.js` once to add the `notifications` table.
+- **Approval sign-off:** a released document lists the departments that approved it, with the date, above its verification code. The signatory's signature image and company seal are set under Applications, Letterhead and signature.
+- **Phones:** the admin menu becomes a scrolling bar, tables scroll sideways, and the employee and department headers wrap.

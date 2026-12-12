@@ -80,3 +80,6 @@
 .i3doc.s-statement .ld-micro:first-child{display:none}
 .i3doc .ld-bc svg{max-width:230px;height:auto}.i3doc .ld-ver{max-width:340px}.i3doc .ld-fr{max-width:230px}
 .i3doc .ld-foot{gap:18px}
+.i3doc .ld-appr{flex:1 1 100%;border-top:1px dashed #b9c4cf;padding-top:6px;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:2px 16px;font:11px Arial,sans-serif;color:#55626f}
+.i3doc .ld-appr b{font-weight:700;color:#26323f;width:100%}
+.i3doc .ld-foot{flex-wrap:wrap}

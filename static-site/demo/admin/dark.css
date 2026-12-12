@@ -1,0 +1,29 @@
+/* Dark mode for the admin, employee and department apps. Documents stay white so they print correctly. */
+html[data-mode=dark]{color-scheme:dark;--ink:#e3e9ef;--mute:#a2afbc;--line:#33414f;--tint:#0f1720;--blue-t:#1b2a3a;--navy:var(--c-pri-l,#6fb2e6);--orange:#f0a35c;--orange-d:#f5b67a;--teal:#4cc2b0;--bad:#ff8a80}
+html[data-mode=dark] body{background:#0f1720;color:var(--ink)}
+html[data-mode=dark] :is(button,.btn,input,select,textarea,.login,.side,.card,.stat,.tag,.chips button,.textrow,.media figure,.drop,.box,.toast,.tabs button,.mv button,.regbadge,.stepper,.xtabs a.on,.pill,.banner,.xsin,.chip,.xdoc,.xstat,.seg,.avatar.big,.ticket,.xno,.mini,.wf-files li,.pauth-r,.psusp,.pids div,.phelp,.st-tile,.st-card,.bulklist,.btn.sec,.bell-panel,.ins-card):not(.i3doc *):not(.on):not(.danger):not(.badge){background-color:#18232f;color:var(--ink);border-color:var(--line)}
+html[data-mode=dark] :is(input,select,textarea){background-color:#101922;border-color:#44556a}
+html[data-mode=dark] :is(button,.btn):not(.sec):not(.danger):not(.bell):not(.bell-m):hover{background-color:var(--navy);color:#0f1720}
+html[data-mode=dark] .side{background:#121c27}
+html[data-mode=dark] .side nav a{color:#c8d3de}html[data-mode=dark] .side nav a.on{color:#fff}
+html[data-mode=dark] :is(table,th,td){border-color:var(--line)}
+html[data-mode=dark] :is(th,thead td){background:#1a2633;color:var(--ink)}
+html[data-mode=dark] :is(.hint,small,.mute,.sub){color:var(--mute)}
+html[data-mode=dark] .bell-panel{background:#18232f;color:var(--ink);border-color:var(--line)}
+html[data-mode=dark] .bell-i{border-color:var(--line)}html[data-mode=dark] .bell-i:hover{background:#1f2d3b}html[data-mode=dark] .bell-i.un{background:#1b2d40}
+html[data-mode=dark] .bell-i span,html[data-mode=dark] .bell-e{color:var(--mute)}html[data-mode=dark] .bell-m{color:#6fb2e6!important}
+html[data-mode=dark] .ov{background:rgba(0,0,0,.6)}
+html[data-mode=dark] a{color:inherit}
+html[data-mode=dark] .i3doc,html[data-mode=dark] .i3doc *{color-scheme:light}
+.modetoggle{position:fixed;right:14px;bottom:66px;z-index:70;width:40px;height:40px;border-radius:50%;border:1px solid #c5d0db;background:#fff;color:#26323f;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(20,40,60,.18);padding:0}
+html[data-mode=dark] .modetoggle{background:#18232f;color:#f5d27a;border-color:#44556a}
+@media print{.modetoggle,.bell-wrap{display:none!important}}
+html[data-mode=dark] .side nav a.on{background:#24425f;color:#fff}
+html[data-mode=dark] .side nav a.on svg{stroke:#f0a35c}
+html[data-mode=dark] :is(h1,h2,h3,h4,b,strong):not(.i3doc *):not(.pbar-top *):not(.st-top *):not(.side *):not(.badge):not(.banner *){color:inherit}
+html[data-mode=dark] .banner{background:#2b2218;border-color:#5a4126;color:#f3c99a}
+html[data-mode=dark] .banner.ok{background:#14302b;border-color:#1f5a50;color:#8fe0d0}
+html[data-mode=dark] .pbar-in{background:transparent}
+html[data-mode=dark] .plock{background:#1b2d40;border-color:#2b4a68;color:#cfe3f5}
+html[data-mode=dark] .plock *{color:inherit}
+html[data-mode=dark] :is(button.sec,.btn.sec,a.btn.sec,.xpa button:not(:hover)):not(.bell):not(.bell-m){background:#18232f!important;color:var(--ink)!important;border-color:var(--line)!important}

@@ -167,9 +167,12 @@
     function show() { clear(content); ({ queue: queueTab, clearance: clearanceTab, files: filesTab, team: teamTab })[state.tab](content); }
     var tabBar = h('div', { 'class': 'st-tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { type: 'button', role: 'tab', 'class': state.tab === t[0] ? 'on' : '', 'aria-selected': String(state.tab === t[0]), onclick: function () { state.tab = t[0]; clear(tabBar); tabs.forEach(function (x) { tabBar.appendChild(h('button', { type: 'button', role: 'tab', 'class': state.tab === x[0] ? 'on' : '', onclick: function () { state.tab = x[0]; render(); } }, x[1])); }); show(); } }, t[1]); }));
     paintTiles(); show();
-    return h('div', null,
-      h('header', { 'class': 'st-top' }, h('div', null, h('div', { 'class': 'st-brand' }, h('i', null, 'I3'), h('span', null, s.dept.name, h('small', null, 'Department dashboard'))), h('div', { 'class': 'st-who' }, h('span', null, s.name + ' · ' + s.role_label), h('button', { type: 'button', onclick: function () { api('POST', '/logout', {}).then(function () { state.me = null; location.hash = '#/'; render(); }); } }, 'Sign out')))),
+    var page = h('div', null,
+      h('header', { 'class': 'st-top' }, h('div', null, h('div', { 'class': 'st-brand' }, h('i', null, 'I3'), h('span', null, s.dept.name, h('small', null, 'Department dashboard'))), h('div', { 'class': 'st-who' }, h('span', null, s.name + ' · ' + s.role_label), h('span', { 'class': 'bellhost' }), h('button', { type: 'button', onclick: function () { api('POST', '/logout', {}).then(function () { state.me = null; location.hash = '#/'; render(); }); } }, 'Sign out')))),
       h('main', { 'class': 'st-wrap' }, h('h1', null, 'Welcome, ' + s.name.split(' ')[0]), h('p', { 'class': 'sub' }, 'Review the document applications that reach ' + s.dept.name + ', approve or return them, and sign off clearance items.'), tilesBox, tabBar, content));
+    var bh = page.querySelector('.bellhost');
+    if (bh && window.I3Bell) I3Bell.mount(bh, { load: function () { return api('GET', '/notifications'); }, markRead: function () { return api('POST', '/notifications/read', {}); }, go: function (l) { if (l) location.hash = l; } });
+    return page;
   }
   function render() {
     clear(app);
