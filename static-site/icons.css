@@ -1,0 +1,5 @@
+.i3ico{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin-right:12px;border-radius:10px;background:var(--c-pri-t,#e6f0f7);color:var(--c-pri,#1f5a8a);vertical-align:middle;flex:none;position:relative;top:-1px}
+.i3ico svg{width:18px;height:18px;display:block}
+.i3ico.sm{width:22px;height:22px;border-radius:7px;margin-right:8px;background:transparent;color:inherit;opacity:.85}.i3ico.sm svg{width:15px;height:15px}
+h3:has(>.i3ico){display:flex;align-items:center}
+.row h3:has(>.i3ico){flex:1 1 200px}
