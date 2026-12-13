@@ -1,5 +1,6 @@
 (function(){
 var b=document.querySelector('.burger'),n=document.querySelector('nav.main');
+var tp=document.querySelector('.top');function sc(){if(tp)tp.classList.toggle('scrolled',window.scrollY>8)}sc();window.addEventListener('scroll',sc,{passive:true});
 if(b)b.addEventListener('click',function(){var o=n.classList.toggle('open');b.setAttribute('aria-expanded',o)});
 var f=document.getElementById('cf');
 if(f){
