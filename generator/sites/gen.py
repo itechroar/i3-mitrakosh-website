@@ -28,6 +28,7 @@ if(f){
   if(ok)ok.style.display='block';
   window.location.href='mailto:'+to+'?subject='+encodeURIComponent(d.get('topic')||'Enquiry')+'&body='+encodeURIComponent(body2);});
 }
+if(window.innerWidth<761){document.querySelectorAll('[data-aos=fade-left],[data-aos=fade-right]').forEach(function(e){e.setAttribute('data-aos','fade-up')})}
 if(window.AOS){try{AOS.init({duration:750,easing:'ease-out-cubic',once:true,offset:70,disable:window.matchMedia('(prefers-reduced-motion: reduce)').matches})}catch(e){}}
 var spb=document.querySelector('.sp'),tt=document.querySelector('.totop');
 function prog(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;if(spb)spb.style.transform='scaleX('+(m>0?Math.min(1,window.scrollY/m):0)+')';if(tt)tt.classList.toggle('show',window.scrollY>700)}
@@ -43,7 +44,7 @@ if(els.length&&'IntersectionObserver' in window&&!window.matchMedia('(prefers-re
 })();"""
 
 def avatar(skin, shirt, hair, kind, bg):
-    return f'<svg viewBox="-51 -168 102 102" role="img" aria-hidden="true"><rect x="-51" y="-168" width="102" height="102" fill="{bg}"/>' + person(0, -34, 1.0, skin, shirt, hair, kind).replace('<ellipse cx="0" cy="2" rx="30" ry="5" fill="#000" opacity=".12"/>', '') + '</svg>'
+    return f'<svg viewBox="-51 -176 102 102" role="img" aria-hidden="true"><rect x="-51" y="-176" width="102" height="102" fill="{bg}"/>' + person(0, -34, 1.0, skin, shirt, hair, kind).replace('<ellipse cx="0" cy="2" rx="30" ry="5" fill="#000" opacity=".12"/>', '') + '</svg>'
 
 def dl(i, n=3, step=100):
     return f' data-aos="fade-up" data-aos-delay="{(i % n) * step}"'

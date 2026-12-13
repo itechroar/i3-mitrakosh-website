@@ -283,4 +283,19 @@ footer a.fi:hover{padding-left:0}
 @media (prefers-reduced-motion:reduce){.hero .art{animation:none}.btn::after{display:none}.sp,.totop{transition:none}}
 .step::before{left:auto}
 .stic{background:#fff;box-shadow:0 6px 14px -8px color-mix(in srgb,var(--pri-d) 55%,transparent),0 0 0 1px color-mix(in srgb,var(--pri) 14%,transparent)}
+
+/* ---------- finishing touches ---------- */
+[hidden]{display:none!important}
+body{overflow-x:clip}
+.info .art-box{display:none}
+.member{background:#fff;border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:12px 12px 20px;transition:transform .25s,box-shadow .25s,border-color .25s;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.member:hover{transform:translateY(-4px);box-shadow:0 22px 38px -26px color-mix(in srgb,var(--pri) 65%,transparent);border-color:color-mix(in srgb,var(--pri) 40%,var(--line))}
+.member svg{margin-bottom:16px}.member:hover svg{transform:none}
+.block{background:#fff;border:1px solid var(--line);border-radius:calc(var(--r) + 2px);padding:30px;margin-bottom:20px;gap:26px;transition:box-shadow .25s,border-color .25s,transform .25s}
+.block:last-child{border:1px solid var(--line)}
+.block:hover{box-shadow:0 22px 38px -28px color-mix(in srgb,var(--pri) 65%,transparent);border-color:color-mix(in srgb,var(--pri) 35%,var(--line))}
+.block .ico{background:var(--soft);width:60px;height:60px}
+.block:hover .ico{background:var(--pri);color:#fff}
+.block h3{font-size:1.45rem}
+.pagehero .art{box-shadow:0 30px 50px -36px color-mix(in srgb,var(--pri-d) 60%,transparent)}
 .hero{background:linear-gradient(180deg,var(--soft),var(--bg) 92%)}.card,.step,.quote,.plan,.form{box-shadow:0 1px 0 #fff inset}body{font-size:18px}.stat{border-left-color:var(--acc)}

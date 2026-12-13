@@ -21,6 +21,7 @@ if(f){
   if(ok)ok.style.display='block';
   window.location.href='mailto:'+to+'?subject='+encodeURIComponent(d.get('topic')||'Enquiry')+'&body='+encodeURIComponent(body2);});
 }
+if(window.innerWidth<761){document.querySelectorAll('[data-aos=fade-left],[data-aos=fade-right]').forEach(function(e){e.setAttribute('data-aos','fade-up')})}
 if(window.AOS){try{AOS.init({duration:750,easing:'ease-out-cubic',once:true,offset:70,disable:window.matchMedia('(prefers-reduced-motion: reduce)').matches})}catch(e){}}
 var spb=document.querySelector('.sp'),tt=document.querySelector('.totop');
 function prog(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;if(spb)spb.style.transform='scaleX('+(m>0?Math.min(1,window.scrollY/m):0)+')';if(tt)tt.classList.toggle('show',window.scrollY>700)}
