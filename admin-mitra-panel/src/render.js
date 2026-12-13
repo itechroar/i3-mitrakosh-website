@@ -36,12 +36,10 @@ function applyTheme(html, set) {
   if (accent) vars.push('--acc:' + accent, '--acc-d:' + mix(accent, '#000000', 0.12));
   if (vars.length) html = html.replace('</head>', '<style id="brand-colours">:root{' + vars.join(';') + '}</style></head>');
   const fp = FONT_PAIRS[set.font_pair];
-  if (fp && set.font_pair !== 'modern' && !/family=Sora/.test(html)) {
-    html = html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2[^>]*>/, '');
-    html = html.replace('</head>', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' + fp.link + '&display=swap"><style id="brand-fonts">:root{--fd:\'' + fp.head + '\',Georgia,serif;--fb:\'' + fp.body + '\',system-ui,sans-serif}</style></head>');
-  } else if (fp && set.font_pair !== 'modern') {
-    html = html.replace(/(fonts\.googleapis\.com\/css2\?family=)[^"]*?(&(?:amp;)?display=swap)/, (m, a, b) => a + fp.link.replace(/&family=/g, b.startsWith('&amp;') ? '&amp;family=' : '&family=') + b)
-      .replace(/'Sora'/g, "'" + fp.head + "'").replace(/Sora,/g, "'" + fp.head + "',").replace(/'Plus Jakarta Sans'/g, "'" + fp.ui + "'").replace(/'Inter'/g, "'" + fp.body + "'").replace(/,Inter,/g, ",'" + fp.body + "',");
+  if (fp && set.font_pair !== 'modern') {
+    // Fonts are self-hosted (fonts/fonts.css carries every family), so nothing is requested from Google.
+    html = html.replace(/'Sora'/g, "'" + fp.head + "'").replace(/Sora,/g, "'" + fp.head + "',").replace(/'Plus Jakarta Sans'/g, "'" + fp.ui + "'").replace(/'Inter'/g, "'" + fp.body + "'").replace(/,Inter,/g, ",'" + fp.body + "',");
+    html = html.replace('</head>', '<style id="brand-fonts">:root{--fd:\'' + fp.head + '\',Georgia,serif;--fb:\'' + fp.body + '\',system-ui,sans-serif}</style></head>');
   }
   const css = String(set.custom_css || '').replace(/<\/?style/gi, '').replace(/</g, '');
   if (css.trim()) html = html.replace('</head>', '<style id="custom-css">' + css + '</style></head>');

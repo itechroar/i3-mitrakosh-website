@@ -52,18 +52,28 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('GET', '/healthz'); ok('health', r.json && r.json.ok);
 
   console.log('Form submission');
-  r = await call('POST', '/api/submit', { kind: 'quote', subject: 'Quote request', fields: { Name: '=1+1', Email: 'asha@example.org', Details: 'Need a CRM' } }, 'p');
+  r = await call('POST', '/api/submit', { kind: 'quote', subject: '=1+1', fields: { Name: 'Asha Menon', Consent: 'I agree', Email: 'asha@example.org', Details: 'Need a CRM' } }, 'p');
   ok('captcha required by default', r.status === 400 && r.json.captcha === true);
   let cap = await solve();
   r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'x' }, captcha: { token: cap.token, answer: String(+cap.answer + 1) } }, 'p'); ok('wrong captcha answer refused', r.status === 400 && r.json.captcha);
   r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'x' }, captcha: { token: cap.token.replace(/.$/, '0'), answer: cap.answer } }, 'p'); ok('forged captcha refused', r.status === 400);
   cap = await solve();
-  r = await call('POST', '/api/submit', { kind: 'quote', subject: 'Quote request', fields: { Name: '=1+1', Email: 'asha@example.org', Details: 'Need a CRM' }, captcha: cap }, 'p');
+  r = await call('POST', '/api/submit', { kind: 'quote', subject: '=1+1', fields: { Name: 'Asha Menon', Consent: 'I agree', Email: 'asha@example.org', Details: 'Need a CRM' }, captcha: cap }, 'p');
   ok('quote saved with captcha', r.status === 200 && r.json.ok);
   r = await call('POST', '/api/submit', { kind: 'quote', subject: 'Quote request', fields: { Name: 'Replay' }, captcha: cap }, 'p'); ok('captcha cannot be reused', r.status === 400);
   r = await call('GET', '/'); ok('captcha meta on pages', r.text.includes('<meta name="i3-captcha"'));
-  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'X', Email: 'not-an-email' }, captcha: await solve() }, 'p'); ok('bad email rejected', r.status === 400);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Xavier', Consent: 'I agree', Email: 'not-an-email' }, captcha: await solve() }, 'p'); ok('bad email rejected', r.status === 400);
   r = await call('POST', '/api/submit', { kind: 'quote', fields: {}, captcha: await solve() }, 'p'); ok('empty rejected', r.status === 400);
+
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Asha Menon', Email: 'asha@example.org', Details: 'hi' }, captcha: await solve() }, 'p'); ok('consent is required', r.status === 400 && r.json.consent);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Asha Menon', Consent: 'I agree', Email: 'asha@example.org', Phone: '12345' }, captcha: await solve() }, 'p'); ok('bad mobile rejected', r.status === 400);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: '<b>x</b>', Consent: 'I agree', Email: 'asha@example.org' }, captcha: await solve() }, 'p'); ok('markup in name rejected', r.status === 400);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Asha Menon', Consent: 'I agree', Email: 'asha@example.org', Details: '<script>alert(1)</script>' }, captcha: await solve() }, 'p'); ok('script tag in message rejected', r.status === 400);
+
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Asha Menon', Consent: 'I agree' } }, 'p', { headers: { origin: 'https://evil.example' } }); ok('cross-site post blocked (CSRF)', r.status === 403);
+  r = await call('POST', '/api/admin/logout', null, 'a', { headers: { origin: 'https://evil.example' } }); ok('cross-site admin call blocked', r.status === 403);
+  r = await call('POST', '/api/submit', 'kind=quote&fields[Name]=x', 'p', { raw: true, headers: { 'content-type': 'application/x-www-form-urlencoded' } }); ok('form-encoded post refused', r.status === 415);
+  r = await call('POST', '/api/submit', '{"kind":"quote","__proto__":{"x":1},"fields":{"Name":"Asha Menon"}}', 'p', { raw: true, headers: { 'content-type': 'application/json' } }); ok('prototype keys do not break the API', r.status === 400 || r.status === 200);
 
   console.log('Auth');
   r = await call('GET', '/api/admin/stats', null, 'a'); ok('stats needs login', r.status === 401);
@@ -179,14 +189,14 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('GET', '/services.html');
   ok('main colour applied', r.text.includes('--c-pri:#1a6b3c'));
   ok('accent colour applied', r.text.includes('--c-acc:#7a1fa2'));
-  ok('fonts applied', r.text.includes('Merriweather') && r.text.includes('Source+Sans+3') && !r.text.includes('Sora'));
+  ok('fonts applied, none from Google', r.text.includes('Merriweather') && r.text.includes('fonts/fonts.css') && !r.text.includes('googleapis') && !r.text.includes('Sora'));
   ok('custom css added, cannot break out', r.text.includes('id="custom-css"') && !r.text.includes('<script>alert(1)'));
   await call('PUT', '/api/admin/design', { primary: '', accent: '', font_pair: 'modern', custom_css: '' }, 'a');
   r = await call('GET', '/services.html'); ok('design reset', !r.text.includes('brand-colours') && r.text.includes('Sora') && !r.text.includes('custom-css'));
 
   console.log('Captcha switch and email');
   r = await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, captcha: false }, 'a');
-  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'NoCaptcha' } }, 'p'); ok('works when captcha is off', r.status === 200);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'No Captcha', Consent: 'I agree' } }, 'p'); ok('works when captcha is off', r.status === 200);
   r = await call('GET', '/'); ok('no captcha meta when off', !r.text.includes('<meta name="i3-captcha"'));
   await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, captcha: true }, 'a');
   r = await call('POST', '/api/admin/settings/test-email', { to: 'x@y.co' }, 'a'); ok('test email says SMTP missing', r.status === 502 && /not set up/.test(r.json.error));
@@ -198,7 +208,12 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('POST', '/api/admin/settings/test-email', { to: 'owner@test.com' }, 'a'); ok('test email sent', r.status === 200, JSON.stringify(r.json));
   ok('test email arrived', got.length === 1 && got[0].includes('Test email from your website admin'));
   await call('PUT', '/api/admin/settings', { notify_email: 'owner@test.com', maintenance: false, captcha: true }, 'a');
-  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Mail Me', Email: 'visitor@x.org', Details: 'Hello there' }, captcha: await solve() }, 'p'); ok('request saved', r.status === 200);
+  r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Mail Me', Consent: 'I agree', Phone: '098765-43210', Email: 'VISITOR@x.org', Details: 'Hello there' }, captcha: await solve() }, 'p'); ok('request saved', r.status === 200);
+
+  console.log('Privacy requests');
+  r = await call('GET', '/api/admin/privacy/export?email=visitor@x.org', null, 'a'); ok('export personal data by email', r.status === 200 && r.json.records.length === 1);
+  r = await call('GET', '/api/admin/privacy/export?email=nope', null, 'a'); ok('export needs a real email', r.status === 400);
+  r = await call('POST', '/api/admin/privacy/purge', {}, 'a'); ok('retention purge runs', r.status === 200 && typeof r.json.enquiries === 'number');
   for (let i = 0; i < 30 && got.length < 2; i++) await new Promise((rs) => setTimeout(rs, 100));
   ok('alert email for new request', got.length === 2 && got[1].includes('Mail Me') && got[1].includes('Reply-To: visitor@x.org'));
   smtp.close();

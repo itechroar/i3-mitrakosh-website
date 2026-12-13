@@ -43,3 +43,7 @@ Each sister site also has its own copy of the full admin panel (pages editor, en
 - `ngo-mitra-panel/` and `downloads/NGO-Mitra-Website-with-Admin.zip`
 
 Run one the same way as `admin-panel/` (see the README inside): `npm install`, set `DATABASE_URL` and `SESSION_SECRET`, `npm run migrate`, `npm run create-admin`, `npm start`. Each needs its own PostgreSQL database. `generator/sites/make_clone.py` regenerates the panels from `admin-panel/`.
+
+## Legal compliance and security (December 2026)
+
+See `docs/COMPLIANCE-AUDIT.md` for the gap register. Every site now has a privacy policy, terms, refund and cancellation policy, cookie policy, a consent banner, consent tick-boxes on forms, self-hosted fonts and no third-party trackers. Email, Indian mobile and name checks run in the browser and again on the server. The admin API refuses cross-site requests and markup in form text. The legal text is a draft with sample details: fill in real details and have a lawyer review it before go-live.

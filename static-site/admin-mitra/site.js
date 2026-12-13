@@ -10,7 +10,7 @@ if(f){
  f.addEventListener('submit',function(e){e.preventDefault();var d=new FormData(f),to=f.dataset.to;
   if(er)er.style.display='none';
   if(api){
-   var body={kind:'contact',subject:d.get('topic')||'Enquiry',fields:{name:d.get('name'),phone:d.get('phone'),email:d.get('email'),topic:d.get('topic'),message:d.get('message')}};
+   var body={kind:'contact',subject:d.get('topic')||'Enquiry',fields:{name:d.get('name'),phone:d.get('phone'),email:d.get('email'),topic:d.get('topic'),message:d.get('message'),Consent:d.get('consent')||''}};
    if(cm)body.captcha={token:tok,answer:ci.value.trim()};
    fetch(api.content,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){
     if(x.ok){f.reset();if(ok){ok.textContent='Thank you. We have received your message and will reply soon.';ok.style.display='block'}loadCap()}

@@ -298,4 +298,14 @@ body{overflow-x:clip}
 .block:hover .ico{background:var(--pri);color:#fff}
 .block h3{font-size:1.45rem}
 .pagehero .art{box-shadow:0 30px 50px -36px color-mix(in srgb,var(--pri-d) 60%,transparent)}
+
+/* ---------- legal pages ---------- */
+.lg-ver{display:block;margin-top:10px;font-size:.9rem;color:var(--mute)}
+section.legal{padding:34px 0}section.legal:nth-of-type(odd){background:transparent}
+section.legal .wrap{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:18px 56px;max-width:1080px;border-top:1px solid var(--line);padding-top:30px}
+section.legal h2{font-size:1.35rem;line-height:1.25;position:sticky;top:96px;align-self:start}
+.lbody{max-width:72ch}.lbody p{margin:0 0 14px}.lbody ul{margin:0 0 16px;padding-left:1.2em}.lbody li{margin:0 0 8px}
+.lt-wrap{overflow-x:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:var(--ri)}
+.lt{width:100%;border-collapse:collapse;font-size:.95rem;min-width:520px}.lt th{background:var(--soft);text-align:left;padding:11px 14px;font-weight:700}.lt td{padding:11px 14px;border-top:1px solid var(--line);vertical-align:top}
+@media (max-width:860px){section.legal .wrap{grid-template-columns:1fr}section.legal h2{position:static}}
 .hero{background:linear-gradient(180deg,var(--soft),var(--bg) 92%)}.card,.step,.quote,.plan,.form{box-shadow:0 1px 0 #fff inset}body{font-size:18px}.stat{border-left-color:var(--acc)}

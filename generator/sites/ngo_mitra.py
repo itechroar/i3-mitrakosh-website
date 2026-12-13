@@ -9,9 +9,11 @@ SITE = dict(
     name='NGO Mitra', tag='Less paperwork, more good', legal='NGO Mitra Foundation Services', logo=LOGO, P=P,
     email='hello@ngomitra.example', phone='+91 99999 00022', address='12, Gandhi Marg, Lajpat Nagar, New Delhi 110024',
     fonts='https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap',
+    font_families=['Fraunces', 'Source Sans 3'],
+    legal_cfg={'kind': 'ngo', 'officer': 'Asha Menon', 'officer_title': 'Grievance Officer and Data Protection contact', 'city': 'New Delhi', 'host': 'Sample Cloud Hosting (data centre in India)', 'mailer': 'Sample Email Service', 'host_region': 'data centres in India', 'ck': 'nm', 'officer_email': 'grievance@ngomitra.example'},
     cta='Get a demo', form_title='Say hello to our team',
     nav=[('Home', 'index.html'), ('Solutions', 'solutions.html'), ('Impact', 'impact.html'), ('About', 'about.html'), ('Contact', 'contact.html')],
-    foot_more=[('Privacy policy', 'privacy.html'), ('Get a demo', 'contact.html')],
+    foot_more=[('Privacy policy', 'privacy.html'), ('Terms and conditions', 'terms.html'), ('Refund and cancellation', 'refund-cancellation.html'), ('Cookie policy', 'cookie-policy.html'), ('Grievance officer', 'privacy.html#grievance-officer')],
     foot_text='Donor receipts, grants, volunteers and impact reports in one calm place, built for Indian NGOs of every size.',
     vars={'pri': P['pri'], 'pri-d': P['pri-d'], 'acc': P['acc'], 'acc-d': '#E5A428', 'on-acc': '#2B2208', 'soft': P['soft'], 'ink': P['ink'], 'mute': '#475A52', 'bg': '#FBFCFA', 'line': '#D9E6DD', 'ok': '#1F8F57',
           'fd': "'Fraunces',Georgia,serif", 'fb': "'Source Sans 3','Segoe UI',system-ui,sans-serif", 'fw': '600', 'ls': '-.01em', 'r': '26px', 'ri': '16px', 'rb': '999px'},
@@ -81,7 +83,9 @@ def build(out):
      'about.html': ('About us', 'The story and team behind NGO Mitra.', about),
      'contact.html': ('Contact', 'Book a demo or ask a question.', contact),
      '404.html': ('Page not found', 'Page not found.', nf(SITE)),
-     'terms.html': ('Terms of use', 'Terms of use for this website.', terms(SITE)),
+     'terms.html': ('Terms and conditions', 'Terms and conditions for this website and services.', terms(SITE)),
+     'refund-cancellation.html': ('Refund and cancellation policy', 'When you can cancel and what we refund.', refund(SITE)),
+     'cookie-policy.html': ('Cookie policy', 'What this website stores on your device.', cookies(SITE)),
      'privacy.html': ('Privacy policy', 'How NGO Mitra handles your information.', privacy(SITE)),
     }
     write_site(SITE, pages, out)

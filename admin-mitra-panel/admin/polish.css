@@ -41,3 +41,5 @@ tbody tr:last-child td{border-bottom:0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .shell main{padding-top:68px}
 .pauth-l .pbar-in{margin:0 0 28px;max-width:none;justify-content:flex-start}
+.vl-err{margin:6px 0 0;color:#b3261e;font-size:13px;line-height:1.4}
+.vl-bad{border-color:#b3261e!important;box-shadow:0 0 0 3px rgba(179,38,30,.14)!important}

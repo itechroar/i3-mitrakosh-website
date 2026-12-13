@@ -6,7 +6,7 @@ const path = require('path');
 const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const { q } = require('./db');
-const { wrap, audit, clean, SAFE_VALUE, EMAIL } = require('./util');
+const { wrap, audit, clean, SAFE_VALUE, EMAIL, V } = require('./util');
 const content = require('./content');
 const R = require('./render');
 
@@ -315,10 +315,27 @@ router.delete('/media/:id', wrap(async (req, res) => {
 }));
 
 // ---- Users (administrators only)
+// Data Principal requests (DPDP Act 2023): access/export and erasure by email address.
+const PRIV = require('./privacy');
+router.get('/privacy/export', adminOnly, wrap(async (req, res) => {
+  const email = clean(req.query.email, 200).trim().toLowerCase();
+  if (!EMAIL.test(email)) return bad(res, V.email(email).error);
+  const rows = await PRIV.exportFor(email); await audit(req, 'privacy export', email);
+  res.set('Content-Disposition', 'attachment; filename="personal-data-request.json"').json({ email, exported_at: new Date().toISOString(), records: rows });
+}));
+router.post('/privacy/erase', adminOnly, wrap(async (req, res) => {
+  const email = clean(req.body.email, 200).trim().toLowerCase();
+  if (!EMAIL.test(email)) return bad(res, V.email(email).error);
+  const n = await PRIV.eraseFor(email); await audit(req, 'privacy erase', email + ' (' + n + ' records)');
+  res.json({ ok: true, removed: n });
+}));
+router.post('/privacy/purge', adminOnly, wrap(async (req, res) => { const r = await PRIV.purge(); await audit(req, 'retention purge', JSON.stringify(r)); res.json({ ok: true, ...r }); }));
+
 router.get('/users', adminOnly, wrap(async (req, res) => res.json((await q('SELECT id, email, name, role, active, created_at, last_login FROM users ORDER BY id')).rows)));
 router.post('/users', adminOnly, wrap(async (req, res) => {
   const email = clean(req.body.email, 200).trim().toLowerCase(), name = clean(req.body.name, 100).trim();
-  if (!EMAIL.test(email) || !name) return bad(res, 'Enter a name and a valid email.');
+  if (!V.name(name).ok) return bad(res, V.name(name).error);
+  if (!EMAIL.test(email)) return bad(res, V.email(email).error);
   if (String(req.body.password || '').length < 10) return bad(res, 'The password needs at least 10 characters.');
   const role = req.body.role === 'admin' ? 'admin' : 'editor';
   try {
@@ -453,7 +470,7 @@ router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
   if (code && (await q('SELECT 1 FROM exit_case WHERE lower(employee_id) = lower($1)', [code])).rows.length) return bad(res, 'An employee with that code already exists.');
   await q("SELECT setval('exit_emp_seq', GREATEST((SELECT COALESCE(MAX(id), 0) FROM exit_case), (SELECT last_value FROM exit_emp_seq)))");
   const id = Number((await q("SELECT nextval('exit_emp_seq') AS n")).rows[0].n); // never reused after a removal
-  const em = clean(b.email, 200).trim(), pre = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(em) ? { personal_email: em } : {};
+  const em = clean(b.email, 200).trim(), pre = EMAIL.test(em) ? { personal_email: em } : {};
   await q('INSERT INTO exit_case (id, employee_name, employee_id, designation, company, reg) VALUES ($1,$2,$3,$4,$5,$6::jsonb)', [id, name, code, clean(b.designation, 120), clean(b.company, 160) || 'Admin Mitra Services Private Limited', JSON.stringify(pre)]);
   await audit(req, 'employee added', name);
   res.json({ id });
@@ -619,7 +636,7 @@ const MAIL = require('./mail');
 router.post('/exit/e/:eid/file/:key/send', adminOnly, wrap(async (req, res) => {
   const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
   const to = clean((req.body || {}).to, 200).trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad(res, 'Enter a valid email address.');
+  if (!EMAIL.test(to)) return bad(res, 'Enter a valid email address.');
   if (!MAIL.configured()) return bad(res, 'Email sending is not set up. Add the SMTP lines to the .env file and restart, or use the draft in your own mail app.', 503);
   const r = (await q('SELECT * FROM emp_file WHERE item_key = $1 AND emp_id = $2', [def.key, req.eid])).rows[0] || {};
   const kase = (await q('SELECT employee_name FROM exit_case WHERE id = $1', [req.eid])).rows[0] || {};

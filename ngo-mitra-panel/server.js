@@ -18,36 +18,39 @@ if (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 24 || pro
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
+app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'same-origin' }, referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, hsts: prod ? { maxAge: 31536000, includeSubDomains: true, preload: false } : false }));
+const SEC = require('./src/security');
+app.use((req, res, next) => { res.set('Permissions-Policy', SEC.PERMISSIONS); next(); });
+app.use('/api', SEC.apiLimit, SEC.sameSite, SEC.jsonOnly);
 
 const csp = (extra) => (req, res, next) => { res.set('Content-Security-Policy', extra); next(); };
-const SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src https://maps.google.com https://www.google.com; connect-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'";
-const ADMIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
+const SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src https://maps.google.com https://www.google.com; connect-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'";
+const ADMIN_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
 
 app.get('/healthz', async (req, res) => { try { await q('SELECT 1'); res.json({ ok: true }); } catch (e) { res.status(500).json({ ok: false }); } });
 
 // Admin panel
 const sessionMw = session({
   store: new PgStore({ pool, createTableIfMissing: true }),
-  name: 'i3sid', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  name: 'nmsid', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
   cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 8 * 60 * 60 * 1000 },
 });
 app.get(/^\/admin$/, (req, res) => res.redirect('/admin/'));
 app.use('/admin', csp(ADMIN_CSP), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, express.static(path.join(__dirname, 'admin'), { index: 'index.html' }));
-app.use('/api/admin', csp(ADMIN_CSP), express.json({ limit: '1mb' }), sessionMw, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, require('./src/admin'));
+app.use('/api/admin', csp(ADMIN_CSP), express.json({ limit: '1mb' }), SEC.cleanBody, sessionMw, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, require('./src/admin'));
 // Employee portal (registration by link, sign-in, read-only dashboard)
 const portalSession = session({
   store: new PgStore({ pool, createTableIfMissing: true }),
-  name: 'i3emp', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  name: 'nmemp', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
   cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 2 * 60 * 60 * 1000 },
 });
 app.get(/^\/portal$/, (req, res) => res.redirect('/portal/'));
 app.use('/portal', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'portal'), { index: 'index.html' }));
-app.use('/api/portal', csp(ADMIN_CSP), express.json({ limit: '80kb' }), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, portalSession, require('./src/portal'));
+app.use('/api/portal', csp(ADMIN_CSP), express.json({ limit: '80kb' }), SEC.cleanBody, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, portalSession, require('./src/portal'));
 // Department staff portal (sign-in, join by link or sign-up, department dashboard)
 const staffSession = session({
   store: new PgStore({ pool, createTableIfMissing: true }),
-  name: 'i3staff', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
+  name: 'nmstaff', secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, rolling: true,
   cookie: { httpOnly: true, sameSite: 'strict', secure: prod, maxAge: 4 * 60 * 60 * 1000 },
 });
 app.get(/^\/staff$/, (req, res) => res.redirect('/staff/'));
@@ -56,10 +59,12 @@ app.get('/api/verify/:code', verifyLimit, (req, res, next) => { res.set({ 'Cache
 app.get(/^\/verify$/, (req, res) => res.redirect('/verify/'));
 app.use('/verify', csp(ADMIN_CSP), express.static(path.join(__dirname, 'verify'), { index: 'index.html' }));
 app.use('/staff', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'staff'), { index: 'index.html' }));
-app.use('/api/staff', csp(ADMIN_CSP), express.json({ limit: '80kb' }), (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, staffSession, require('./src/workflow').staff);
-app.use('/api/submit', express.json({ limit: '30kb' }), require('./src/public'));
+app.use('/api/staff', csp(ADMIN_CSP), express.json({ limit: '80kb' }), SEC.cleanBody, (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, staffSession, require('./src/workflow').staff);
+app.use('/api/submit', express.json({ limit: '30kb' }), SEC.cleanBody, require('./src/public'));
 app.get('/api/challenge', ...require('./src/public').challengeRoute);
 
+// Self-hosted fonts (no request goes to Google)
+app.use('/fonts', express.static(path.join(R.SITE, 'fonts'), { index: false, maxAge: '30d', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 // Uploaded images
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { index: false, dotfiles: 'deny', maxAge: '7d', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 
@@ -91,5 +96,6 @@ app.use((err, req, res, next) => {
 });
 
 const port = Number(process.env.PORT || 3000);
+if (require.main === module) { require('./src/privacy').schedule(); }
 if (require.main === module) app.listen(port, () => console.log(`Site: http://localhost:${port}   Admin: http://localhost:${port}/admin/`));
 module.exports = app;

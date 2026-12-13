@@ -9,9 +9,11 @@ SITE = dict(
     name='Admin Mitra', tag='Your back office, handled', legal='Admin Mitra Services Private Limited', logo=LOGO, P=P,
     email='hello@adminmitra.example', phone='+91 99999 00011', address='Plot 14, Business Park, Sector 62, Noida, Uttar Pradesh 201301',
     fonts='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap',
+    font_families=['Bricolage Grotesque', 'Figtree'],
+    legal_cfg={'kind': 'backoffice', 'officer': 'Meera Joshi', 'officer_title': 'Grievance Officer and Data Protection contact', 'city': 'Noida', 'host': 'Sample Cloud Hosting (data centre in India)', 'mailer': 'Sample Email Service', 'host_region': 'data centres in India', 'ck': 'am', 'officer_email': 'grievance@adminmitra.example'},
     cta='Book a walkthrough', form_title='Tell us about your office',
     nav=[('Home', 'index.html'), ('Services', 'services.html'), ('Plans', 'plans.html'), ('About', 'about.html'), ('Contact', 'contact.html')],
-    foot_more=[('Privacy policy', 'privacy.html'), ('Book a walkthrough', 'contact.html')],
+    foot_more=[('Privacy policy', 'privacy.html'), ('Terms and conditions', 'terms.html'), ('Refund and cancellation', 'refund-cancellation.html'), ('Cookie policy', 'cookie-policy.html'), ('Grievance officer', 'privacy.html#grievance-officer')],
     foot_text='Payroll, HR, compliance and everyday office work, run for growing businesses by people who do it every day.',
     vars={'pri': P['pri'], 'pri-d': P['pri-d'], 'acc': P['acc'], 'acc-d': '#F0573A', 'on-acc': '#2B0F08', 'soft': P['soft'], 'ink': P['ink'], 'mute': '#4F5875', 'bg': '#F8F9FE', 'line': '#DDE2F1', 'ok': '#1F9D6B',
           'fd': "'Bricolage Grotesque','Segoe UI',system-ui,sans-serif", 'fb': "'Figtree','Segoe UI',system-ui,sans-serif", 'fw': '800', 'ls': '-.02em', 'r': '16px', 'ri': '12px', 'rb': '12px'},
@@ -81,7 +83,9 @@ def build(out):
      'about.html': ('About us', 'The team behind Admin Mitra and how we work.', about),
      'contact.html': ('Contact', 'Book a free walkthrough with Admin Mitra.', contact),
      '404.html': ('Page not found', 'Page not found.', nf(SITE)),
-     'terms.html': ('Terms of use', 'Terms of use for this website.', terms(SITE)),
+     'terms.html': ('Terms and conditions', 'Terms and conditions for this website and services.', terms(SITE)),
+     'refund-cancellation.html': ('Refund and cancellation policy', 'When you can cancel and what we refund.', refund(SITE)),
+     'cookie-policy.html': ('Cookie policy', 'What this website stores on your device.', cookies(SITE)),
      'privacy.html': ('Privacy policy', 'How Admin Mitra handles your information.', privacy(SITE)),
     }
     write_site(SITE, pages, out)

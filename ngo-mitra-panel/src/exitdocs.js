@@ -135,9 +135,11 @@ const SECTIONS = [
     F('signed_name', 'Signature (type your full name)', 'text', { required: true, max: 120 }), F('signed_date', 'Date', 'date', { required: true })] }
 ];
 const FIELDS = SECTIONS.flatMap((x) => x.fields);
-const PAT = { pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN, like ABCDE1234F.'], uan: [/^\d{12}$/, 'UAN has 12 digits.'], personal_mobile: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'],
+const V = require('./validate');
+const EM = { test: (s) => V.email(s).ok }, MB = { test: (s) => V.mobile(s).ok && /^\d{10}$/.test(s) };
+const PAT = { pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN, like ABCDE1234F.'], uan: [/^\d{12}$/, 'UAN has 12 digits.'], personal_mobile: [MB, 'Enter a 10-digit mobile number.'],
   aadhaar_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], account_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, like HDFC0001234.'],
-  personal_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], emergency_contact_phone: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'], alternate_mobile: [/^[6-9]\d{9}$/, 'Enter a 10-digit mobile number.'], nps_pran: [/^\d{12}$/, 'PRAN has 12 digits.'], linkedin_url: [/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i, 'Enter a valid link.'], work_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], handover_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'], manager_email: [/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'Enter a valid email address.'] };
+  personal_email: [EM, 'Enter a valid email address.'], emergency_contact_phone: [MB, 'Enter a 10-digit mobile number.'], alternate_mobile: [MB, 'Enter a 10-digit mobile number.'], nps_pran: [/^\d{12}$/, 'PRAN has 12 digits.'], linkedin_url: [/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i, 'Enter a valid link.'], work_email: [EM, 'Enter a valid email address.'], handover_email: [EM, 'Enter a valid email address.'], manager_email: [EM, 'Enter a valid email address.'] };
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(new Date(v));
 
 function sanitise(input, clean) {
@@ -149,7 +151,7 @@ function sanitise(input, clean) {
     else if (f.type === 'number') { const n = parseInt(v, 10); out[f.key] = Number.isFinite(n) ? Math.min(Math.max(n, f.min || 0), f.max || 365) : ''; }
     else if (f.type === 'select') out[f.key] = f.options.includes(v) ? v : '';
     else if (f.type === 'multi') out[f.key] = Array.isArray(v) ? f.options.filter((o) => v.includes(o)) : [];
-    else { v = clean(v, f.max || 200).trim(); if (f.upper) v = v.toUpperCase().replace(/\s+/g, ''); if (['uan', 'personal_mobile', 'emergency_contact_phone', 'alternate_mobile', 'nps_pran'].includes(f.key)) v = v.replace(/[\s-]/g, ''); out[f.key] = v; }
+    else { v = clean(v, f.max || 200).trim(); if (f.upper) v = v.toUpperCase().replace(/\s+/g, ''); if (['uan', 'personal_mobile', 'emergency_contact_phone', 'alternate_mobile', 'nps_pran'].includes(f.key)) v = v.replace(/[\s-]/g, ''); if (f.type === 'email') v = v.toLowerCase(); out[f.key] = v; }
   });
   return out;
 }

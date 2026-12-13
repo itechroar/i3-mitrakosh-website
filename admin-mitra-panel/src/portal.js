@@ -91,7 +91,7 @@ router.post('/login', loginLimit, wrap(async (req, res) => {
   await q('UPDATE exit_case SET last_portal_login = now() WHERE id = $1', [r.id]);
   res.json({ ok: true });
 }));
-router.post('/logout', (req, res) => { req.session.destroy(() => { res.clearCookie('i3emp'); res.json({ ok: true }); }); });
+router.post('/logout', (req, res) => { req.session.destroy(() => { res.clearCookie('amemp'); res.json({ ok: true }); }); });
 
 async function me(req, res, next) {
   try {
@@ -99,7 +99,7 @@ async function me(req, res, next) {
     if (!id) return bad(res, 'Please sign in.', 401);
     const r = (await q('SELECT * FROM exit_case WHERE id = $1', [id])).rows[0];
     if (!r || r.account_status === 'none') return req.session.destroy(() => bad(res, 'Please sign in.', 401));
-    if (r.account_status !== 'active') return req.session.destroy(() => { res.clearCookie('i3emp'); bad(res, 'Your account is suspended. Please contact HR.', 403, { suspended: true }); });
+    if (r.account_status !== 'active') return req.session.destroy(() => { res.clearCookie('amemp'); bad(res, 'Your account is suspended. Please contact HR.', 403, { suspended: true }); });
     req.emp = r; next();
   } catch (e) { next(e); }
 }

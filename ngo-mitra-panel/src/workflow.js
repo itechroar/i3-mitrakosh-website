@@ -7,7 +7,7 @@ const path = require('path');
 const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const { q } = require('./db');
-const { wrap, clean, EMAIL } = require('./util');
+const { wrap, clean, EMAIL, V } = require('./util');
 const EX = require('./exitdocs');
 const RB = require('./rbac');
 
@@ -206,7 +206,7 @@ admin.get('/staff', wrap(async (req, res) => res.json((await q(STAFF_SQL + ' ORD
 admin.post('/staff', wrap(async (req, res) => {
   const b = req.body || {}, name = clean(b.name, 80).trim(), email = clean(b.email, 200).trim().toLowerCase();
   const dept = parseInt(b.dept_id, 10), role = b.role;
-  if (!name) return bad(res, 'Enter the member\'s name.');
+  if (!V.name(name, "member's name").ok) return bad(res, V.name(name, "member's name").error);
   if (!EMAIL.test(email)) return bad(res, 'Enter a valid email address.');
   if (!RB.ROLES[role]) return bad(res, 'Choose a role.');
   if (!(await q('SELECT 1 FROM departments WHERE id = $1', [dept])).rows[0]) return bad(res, 'Choose a department.');
@@ -381,7 +381,7 @@ staff.post('/login', staffLoginLimit, wrap(async (req, res) => {
   await q('UPDATE staff SET last_login = now() WHERE id = $1', [s.id]);
   res.json({ ok: true, csrf: req.session.csrf });
 }));
-staff.post('/logout', (req, res) => { req.session.destroy(() => { res.clearCookie('i3staff'); res.json({ ok: true }); }); });
+staff.post('/logout', (req, res) => { req.session.destroy(() => { res.clearCookie('nmstaff'); res.json({ ok: true }); }); });
 // join by invite link
 staff.get('/invite/:token', staffOpenLimit, wrap(async (req, res) => {
   const t = String(req.params.token || ''); if (!/^[A-Za-z0-9_-]{20,64}$/.test(t)) return bad(res, 'This link is not valid any more.', 410);
@@ -408,7 +408,7 @@ staff.post('/signup/:slug', staffOpenLimit, wrap(async (req, res) => {
   const d = (await q('SELECT id FROM departments WHERE slug = $1 AND signup_open AND active', [clean(req.params.slug, 60)])).rows[0];
   if (!d) return bad(res, 'Sign-up is not open for this department.', 404);
   const b = req.body || {}, name = clean(b.name, 80).trim(), email = clean(b.email, 200).trim().toLowerCase();
-  if (!name) return bad(res, 'Enter your name.'); if (!EMAIL.test(email)) return bad(res, 'Enter a valid email address.');
+  if (!V.name(name).ok) return bad(res, V.name(name).error); if (!EMAIL.test(email)) return bad(res, 'Enter a valid email address.');
   const e = pwError(b.password); if (e) return bad(res, e);
   if (b.password !== b.confirm) return bad(res, 'The two passwords do not match.');
   try { await q("INSERT INTO staff (dept_id, name, email, pw_hash, role, status, registered_via) VALUES ($1,$2,$3,$4,'member','pending','signup')", [d.id, name, email, await bcrypt.hash(b.password, 10)]); }
