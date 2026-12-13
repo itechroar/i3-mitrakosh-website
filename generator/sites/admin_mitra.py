@@ -32,7 +32,7 @@ def build(out):
                  'Payroll, HR, compliance and daily office work, done by one dependable team. You approve the important things. We do the rest, on time, every month.',
                  ['No setup fee', 'Dedicated account manager', 'Cancel any month'], S.admin_hero(P),
                  f'<a class="btn" href="contact.html">Book a free walkthrough {icon("arrow")}</a><a class="btn alt" href="services.html">See what we handle</a>')
-     + '<section style="padding:10px 0 50px"><div class="wrap">' + stats([('450+', 'businesses supported'), ('12,000', 'payslips issued every month'), ('99.4%', 'filings made before the due date'), ('4.8 / 5', 'average client rating')]) + '</div></section>'
+     + '<section style="padding:10px 0 50px"><div class="wrap"><h2 class="sr">Our numbers</h2>' + stats([('450+', 'businesses supported'), ('12,000', 'payslips issued every month'), ('99.4%', 'filings made before the due date'), ('4.8 / 5', 'average client rating')]) + '</div></section>'
      + '<section class="alt-bg"><div class="wrap">' + head('What we handle', 'Six desks, one monthly rhythm', 'Take one service or all six. Each desk works from the same shared records, so nothing is asked for twice.')
      + link_cards([(a, b, c, 'services.html') for a, b, c, d in SERV]) + '</div></section>'
      + '<section><div class="wrap">' + split(S.admin_panel(P), head('Approvals', 'One place for every “yes”') + '<p style="color:var(--mute)">Leave, invoices, letters and purchases wait in a single queue. You see who asked, what changed and what is pending, and approve from your phone in a tap.</p>'
@@ -80,6 +80,8 @@ def build(out):
      'plans.html': ('Plans', 'Simple monthly plans for payroll, HR and compliance support. No setup fee and no lock-in.', plans),
      'about.html': ('About us', 'The team behind Admin Mitra and how we work.', about),
      'contact.html': ('Contact', 'Book a free walkthrough with Admin Mitra.', contact),
+     '404.html': ('Page not found', 'Page not found.', nf(SITE)),
+     'terms.html': ('Terms of use', 'Terms of use for this website.', terms(SITE)),
      'privacy.html': ('Privacy policy', 'How Admin Mitra handles your information.', privacy(SITE)),
     }
     write_site(SITE, pages, out)

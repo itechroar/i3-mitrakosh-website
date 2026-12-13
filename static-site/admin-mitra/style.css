@@ -160,3 +160,5 @@ footer .fine{border-top:1px solid #ffffff26;margin-top:36px;padding-top:20px;fon
 
 .quote .art-box{width:120px}.quote .art-box svg{aspect-ratio:1;border-radius:50%;height:auto}.who svg{border-radius:50%}
 .pagehero .art,.art-box .art{border-radius:28px}
+.err-msg{display:none;background:#FDECEA;border:1px solid #f1aaa3;color:#8A1F14;padding:14px 18px;border-radius:var(--ri);font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

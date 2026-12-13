@@ -1,0 +1,19 @@
+.bell-wrap{position:relative;display:inline-block}
+.bell{position:relative;border:1px solid var(--line,#d9e0e7)!important;background:transparent!important;color:inherit!important;border-radius:10px!important;width:40px;height:40px;padding:0!important;display:inline-flex!important;align-items:center;justify-content:center}
+.bell:hover{border-color:var(--navy,#1f5a8a)!important}
+.bell-n{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#b42318;color:#fff;font:700 11px/18px Arial,sans-serif;text-align:center;padding:0 4px}
+.bell-panel{position:absolute;right:0;top:46px;width:min(340px,86vw);max-height:420px;overflow:auto;background:#fff;color:#26323f;border:1px solid #d9e0e7;border-radius:12px;box-shadow:0 12px 32px rgba(20,40,60,.18);z-index:60;text-align:left}
+.bell-panel[hidden],.bell-n[hidden]{display:none}
+.bell-h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid #e6ebf0}
+.bell-m{border:0!important;background:none!important;color:#1f5a8a!important;font-size:13px!important;padding:0!important;cursor:pointer}
+.bell-e{padding:18px 14px;color:#55626f;font-size:14px}
+.bell-i{display:block;padding:10px 14px;border-bottom:1px solid #eef2f5;text-decoration:none;color:inherit}
+.bell-i:hover{background:#f3f6f8}.bell-i.un{background:#eef6fb}
+.bell-i b{display:block;font-size:14px}.bell-i span{display:block;font-size:13px;color:#55626f}.bell-i small{color:#7a8794;font-size:12px}
+.bellhost{display:inline-block;margin:0 8px}.pbar-in .bell,.st-top .bell{color:#fff!important;border-color:rgba(255,255,255,.4)!important}
+.bell-fixed{position:fixed;top:14px;right:18px;z-index:55}
+.bell-fixed .bell{background:#fff!important;color:#26323f!important;border-color:#c5d0db!important;box-shadow:0 2px 8px rgba(20,40,60,.12)}
+html[data-mode=dark] .bell-fixed .bell{background:#18232f!important;color:#e3e9ef!important;border-color:#44556a!important}
+.bell-i b{color:#26323f}.bell-h b{color:#26323f}.bell-i span{color:#55626f}
+html[data-mode=dark] :is(.bell-i b,.bell-h b){color:#e3e9ef}
+@media (max-width:860px){.bell-fixed{top:10px;right:12px}.bell-fixed .bell{width:36px;height:36px}}

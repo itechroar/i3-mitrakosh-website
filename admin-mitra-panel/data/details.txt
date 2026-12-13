@@ -1,0 +1,6 @@
+Type your real value after each arrow, then restart. Leave blank to keep the sample. Use a single dash to remove the text.
+The same value can appear in several places; it is replaced everywhere.
+
++91 99999 00011 => 
+Plot 14, Business Park, Sector 62, Noida, Uttar Pradesh 201301 => 
+hello@adminmitra.example => 

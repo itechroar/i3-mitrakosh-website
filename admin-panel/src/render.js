@@ -7,9 +7,9 @@ const cheerio = require('cheerio');
 const SITE = path.join(__dirname, '..', 'site');
 const NAME_RE = /^[a-z0-9-]+\.html$/;
 const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'title', 'svg', 'path']);
-const MUTE = '#4d5b5a';
+const MUTE = 'var(--mute,#4d5b5a)';
 const W = 'max-width:1120px;margin:0 auto;padding-left:24px;padding-right:24px';
-const SERIF = "font-family:'Sora','Inter',sans-serif;font-weight:700;letter-spacing:-0.02em";
+const SERIF = "font-family:var(--fd,'Sora','Inter',sans-serif);font-weight:700;letter-spacing:-0.02em";
 
 const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -32,9 +32,14 @@ function applyTheme(html, set) {
   const vars = [];
   if (primary) vars.push('--c-pri:' + primary, '--c-pri-d:' + mix(primary, '#000000', 0.55), '--c-pri-2:' + mix(primary, '#000000', 0.45), '--c-pri-3:' + mix(primary, '#000000', 0.68), '--c-pri-4:' + mix(primary, '#000000', 0.5), '--c-pri-t:' + mix(primary, '#ffffff', 0.9));
   if (accent) vars.push('--c-acc:' + accent, '--c-acc-d:' + mix(accent, '#000000', 0.22));
+  if (primary) vars.push('--pri:' + primary, '--pri-d:' + mix(primary, '#000000', 0.45), '--soft:' + mix(primary, '#ffffff', 0.9));
+  if (accent) vars.push('--acc:' + accent, '--acc-d:' + mix(accent, '#000000', 0.12));
   if (vars.length) html = html.replace('</head>', '<style id="brand-colours">:root{' + vars.join(';') + '}</style></head>');
   const fp = FONT_PAIRS[set.font_pair];
-  if (fp && set.font_pair !== 'modern') {
+  if (fp && set.font_pair !== 'modern' && !/family=Sora/.test(html)) {
+    html = html.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2[^>]*>/, '');
+    html = html.replace('</head>', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=' + fp.link + '&display=swap"><style id="brand-fonts">:root{--fd:\'' + fp.head + '\',Georgia,serif;--fb:\'' + fp.body + '\',system-ui,sans-serif}</style></head>');
+  } else if (fp && set.font_pair !== 'modern') {
     html = html.replace(/(fonts\.googleapis\.com\/css2\?family=)[^"]*?(&(?:amp;)?display=swap)/, (m, a, b) => a + fp.link.replace(/&family=/g, b.startsWith('&amp;') ? '&amp;family=' : '&family=') + b)
       .replace(/'Sora'/g, "'" + fp.head + "'").replace(/Sora,/g, "'" + fp.head + "',").replace(/'Plus Jakarta Sans'/g, "'" + fp.ui + "'").replace(/'Inter'/g, "'" + fp.body + "'").replace(/,Inter,/g, ",'" + fp.body + "',");
   }
@@ -117,8 +122,8 @@ function skeleton(pg) {
   first.find('h1').text(pg.title);
   const p = first.find('h1').next('p');
   if (pg.subtitle) p.text(pg.subtitle); else p.remove();
-  const crumb = first.find('nav.crumb');
-  crumb.contents().last().replaceWith(' ' + esc(pg.title));
+  const crumb = first.find('nav.crumb, .crumbs');
+  if (crumb.length) crumb.contents().last().replaceWith(crumb.is('.crumbs') ? ' / ' + esc(pg.title) : ' ' + esc(pg.title));
   $('title').text(pg.title + ' | ' + SITE_NAME);
   $('meta[name="description"]').attr('content', pg.description || pg.subtitle || pg.title);
   return $.html();
@@ -163,7 +168,8 @@ function render(name, content, opts = {}) {
     if (c.after_heading) anchor = topSections($).find((s) => sectionHeading($, s) === c.after_heading) || null;
     if (anchor) { $(anchor).after(html); continue; }
     const cta = topSections($).find((s) => sectionHeading($, s) === 'Have a project in mind?');
-    if (cta) $(cta).before(html); else if ($('footer').length) $('footer').first().before(html); else $('#site').append(html);
+    const lastSec = topSections($).slice(-1)[0];
+    if (cta) $(cta).before(html); else if (lastSec && !$('footer nav[aria-label="Company"]').length) $(lastSec).before(html); else if ($('footer').length) $('footer').first().before(html); else $('#site').append(html);
   }
 
   if (opts.api) $('head').append('<meta name="i3-api" content="/api/submit">');

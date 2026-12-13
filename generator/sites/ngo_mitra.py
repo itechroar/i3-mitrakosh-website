@@ -34,7 +34,7 @@ def build(out):
                  'NGO Mitra brings donations, 80G receipts, grants, volunteers and impact reports into one calm place, so a small team can do the work of a large one.',
                  ['Free for the first 3 months', 'Training included', 'Hindi and English support'], S.ngo_hero(P),
                  f'<a class="btn" href="contact.html">Get a free demo {icon("arrow")}</a><a class="btn alt" href="solutions.html">See the solutions</a>')
-     + '<section style="padding:10px 0 50px"><div class="wrap">' + stats([('320+', 'NGOs on NGO Mitra'), ('₹48 crore', 'donations received through us'), ('1.9 lakh', '80G receipts sent'), ('26', 'states and union territories')]) + '</div></section>'
+     + '<section style="padding:10px 0 50px"><div class="wrap"><h2 class="sr">Our numbers</h2>' + stats([('320+', 'NGOs on NGO Mitra'), ('₹48 crore', 'donations received through us'), ('1.9 lakh', '80G receipts sent'), ('26', 'states and union territories')]) + '</div></section>'
      + wave + '<section class="alt-bg" style="padding-top:20px"><div class="wrap">' + head('Solutions', 'Everything your NGO runs on', 'Start with donations and add the rest when you are ready. Every part shares the same records, so nothing is typed twice.')
      + link_cards([(a, b, c, 'solutions.html') for a, b, c, d in SOL]) + '</div></section>'
      + '<section><div class="wrap">' + split(S.ngo_panel(P), head('From the first rupee', 'Every donation, followed to the field') + '<p style="color:var(--mute)">Donors like to know where their gift went. NGO Mitra links each donation to a programme, sends the receipt, and later shows the donor what it helped achieve.</p>'
@@ -80,6 +80,8 @@ def build(out):
      'impact.html': ('Impact', 'What NGOs achieved with NGO Mitra and how we measure it.', impact),
      'about.html': ('About us', 'The story and team behind NGO Mitra.', about),
      'contact.html': ('Contact', 'Book a demo or ask a question.', contact),
+     '404.html': ('Page not found', 'Page not found.', nf(SITE)),
+     'terms.html': ('Terms of use', 'Terms of use for this website.', terms(SITE)),
      'privacy.html': ('Privacy policy', 'How NGO Mitra handles your information.', privacy(SITE)),
     }
     write_site(SITE, pages, out)

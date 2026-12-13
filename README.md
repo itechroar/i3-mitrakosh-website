@@ -36,3 +36,10 @@ Ready-made packages are in the [`downloads/`](downloads/) folder:
 ## Sister sites: Admin Mitra and NGO Mitra
 
 Two more sample websites built the same way, each with its own fonts, colours and drawn illustrations. They are live next to the demo (`/admin-mitra/` and `/ngo-mitra/` on GitHub Pages) and the zips are in `downloads/`. Rebuild them with `python3 generator/sites/build.py` (sources in `generator/sites/`).
+
+Each sister site also has its own copy of the full admin panel (pages editor, enquiries inbox, exit documents, employee portal, department approvals, notifications, verification), branded for that site with its own default colours and ID prefixes:
+
+- `admin-mitra-panel/` and `downloads/Admin-Mitra-Website-with-Admin.zip`
+- `ngo-mitra-panel/` and `downloads/NGO-Mitra-Website-with-Admin.zip`
+
+Run one the same way as `admin-panel/` (see the README inside): `npm install`, set `DATABASE_URL` and `SESSION_SECRET`, `npm run migrate`, `npm run create-admin`, `npm start`. Each needs its own PostgreSQL database. `generator/sites/make_clone.py` regenerates the panels from `admin-panel/`.
