@@ -41,6 +41,26 @@ def clone(slug, outroot):
     # default colour palette for the admin, portals and verify pages
     tj = os.path.join(dst, 'admin', 'theme.js'); t = open(tj).read()
     t = t.replace("localStorage.getItem(KEY) || ''", "localStorage.getItem(KEY) || '" + b['theme'] + "'"); open(tj, 'w').write(t)
+    # brand fonts for the admin, portals and verify pages
+    FONTS = {'Bricolage': ("Bricolage Grotesque", "Figtree", "Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600;700"),
+             'Fraunces': ("Fraunces", "Source Sans 3", "Fraunces:wght@600;700&family=Source+Sans+3:wght@400;500;600;700")}
+    fh, fb, q = FONTS[b['font']]
+    import re
+    for d in ('admin', 'portal', 'staff', 'verify'):
+        p = os.path.join(dst, d, 'index.html')
+        if os.path.exists(p):
+            t = open(p).read()
+            t = re.sub(r'href="https://fonts\.googleapis\.com/css2\?[^"]*"', 'href="https://fonts.googleapis.com/css2?family=' + q + '&display=swap"', t)
+            open(p, 'w').write(t)
+    pc = os.path.join(dst, 'admin', 'polish.css'); t = open(pc).read()
+    t = t.replace("--f-head:Sora,Inter,system-ui,sans-serif;--f-body:Inter,system-ui,sans-serif;", "--f-head:'" + fh + "',system-ui,sans-serif;--f-body:'" + fb + "',system-ui,sans-serif;")
+    open(pc, 'w').write(t)
+    import glob
+    for d in ('admin', 'portal', 'staff', 'verify'):
+        for p in glob.glob(os.path.join(dst, d, '*.css')):
+            t = open(p).read()
+            t2 = t.replace('Sora,', "'" + fh + "',").replace('Plus Jakarta Sans', fb).replace('Inter,', "'" + fb + "',").replace('font:400 12px Inter;', "font:400 12px '" + fb + "';").replace(' Inter;', " '" + fb + "';")
+            if t2 != t: open(p, 'w').write(t2)
     for f in ('README.md',):
         p = os.path.join(dst, f); t = open(p).read()
         t = f"# {b['name']} website and admin panel\n\nSample website for **{b['legal']}** with the full admin panel: editable pages, enquiries inbox, employee exit documents, employee portal, department portal with approvals, notifications and document verification. Everything below applies to this site. All names and figures are sample data.\n\n" + t.split('\n', 1)[1].lstrip('\n') if t.startswith('# ') else t

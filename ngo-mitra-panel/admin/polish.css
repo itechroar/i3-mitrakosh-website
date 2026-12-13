@@ -1,0 +1,43 @@
+/* Professional finish: one type system, brand-coloured sidebar, solid primary buttons, calmer tables. */
+:root{--f-head:'Fraunces',system-ui,sans-serif;--f-body:'Source Sans 3',system-ui,sans-serif;--sh:0 1px 2px rgba(16,24,40,.05),0 6px 16px rgba(16,24,40,.05);--r:10px}
+body{font-family:var(--f-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,.side .brand,.side .brand i,.stat b,.login h1{font-family:var(--f-head)}
+h1{font-size:28px;letter-spacing:-.025em}
+h2{font-size:20px}
+.sub{font-size:15px}
+.side{background:linear-gradient(185deg,var(--c-pri-2,#123a6f) -20%,var(--c-pri-d,#0f2d57) 45%,var(--c-pri-3,#0a1d3b) 100%)}
+.side .brand i{color:var(--c-pri,#1f5a8a);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.side nav a{color:rgba(255,255,255,.78);font-weight:500}
+.side nav a svg{opacity:.75}
+.side nav a:hover{background:rgba(255,255,255,.09);color:#fff}
+.side nav a.on{background:rgba(255,255,255,.15);color:#fff;font-weight:600;box-shadow:inset 3px 0 0 var(--orange)}
+.side nav a.on svg{opacity:1;stroke:#fff}
+.side .who button{border-radius:8px}
+button,.btn{font-family:var(--f-body);border-width:1px;border-radius:8px;padding:9px 16px;letter-spacing:.005em}
+button:not([class]),.btn:not(.sec){background:var(--navy);color:#fff;border-color:var(--navy);box-shadow:0 1px 2px rgba(16,24,40,.12)}
+button:not([class]):hover,.btn:not(.sec):hover{background:var(--c-pri-d,#0f2d57);border-color:var(--c-pri-d,#0f2d57);color:#fff}
+.tabs button,.chips button{box-shadow:none}
+.tabs button{background:none;color:var(--mute);border-color:transparent}
+.tabs button.on{color:var(--navy);border-bottom-color:var(--navy);background:none}
+.tabs button:hover{background:none;color:var(--navy);border-color:transparent;border-bottom-color:var(--line)}
+button.sec{background:#fff;color:var(--ink);border-color:var(--line)}
+button.sec:hover{background:var(--c-bg,#f3f6f8);border-color:#b9c4d0;color:var(--ink)}
+input,select,textarea{border-color:#c5cfda;border-radius:8px;padding:10px 12px;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{border-color:var(--navy);outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--navy) 20%,transparent)}
+:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.card,.stat,.login{border-radius:12px;border-color:#e3e8ee;box-shadow:var(--sh)}
+.card{padding:24px}
+.stat:hover{box-shadow:0 6px 18px rgba(16,24,40,.08)}
+th{background:var(--c-bg,#f3f6f8);color:var(--mute);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
+th:first-child{border-radius:8px 0 0 8px}th:last-child{border-radius:0 8px 8px 0}
+td{padding:12px;border-bottom:1px solid #edf1f5}
+tbody tr:last-child td{border-bottom:0}
+.tag{padding:3px 11px;font-weight:600;background:#fff}
+.tag.new{background:var(--c-acc-t,#fbeee3);border-color:transparent}
+.tag.in_progress{background:var(--c-pri-t,#e6f0f7);border-color:transparent}
+.tag.done{background:var(--c-sec-t,#e2f1ee);border-color:transparent}
+.badge{box-shadow:0 1px 2px rgba(0,0,0,.2)}
+::selection{background:color-mix(in srgb,var(--navy) 22%,transparent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.shell main{padding-top:68px}
+.pauth-l .pbar-in{margin:0 0 28px;max-width:none;justify-content:flex-start}
