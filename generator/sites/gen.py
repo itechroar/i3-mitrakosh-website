@@ -1,4 +1,4 @@
-import os, shutil, html
+import os, shutil, html, re
 from art import icon, person
 import scenes as S
 
@@ -28,46 +28,70 @@ if(f){
   if(ok)ok.style.display='block';
   window.location.href='mailto:'+to+'?subject='+encodeURIComponent(d.get('topic')||'Enquiry')+'&body='+encodeURIComponent(body2);});
 }
+if(window.AOS){try{AOS.init({duration:750,easing:'ease-out-cubic',once:true,offset:70,disable:window.matchMedia('(prefers-reduced-motion: reduce)').matches})}catch(e){}}
+var spb=document.querySelector('.sp'),tt=document.querySelector('.totop');
+function prog(){var h=document.documentElement,m=h.scrollHeight-h.clientHeight;if(spb)spb.style.transform='scaleX('+(m>0?Math.min(1,window.scrollY/m):0)+')';if(tt)tt.classList.toggle('show',window.scrollY>700)}
+prog();window.addEventListener('scroll',prog,{passive:true});
+var els=document.querySelectorAll('[data-count]');
+if(els.length&&'IntersectionObserver' in window&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+ var io=new IntersectionObserver(function(es){es.forEach(function(e){if(!e.isIntersecting)return;io.unobserve(e.target);var el=e.target,t=el.textContent,m=t.match(/^([^\\d]*)([\\d,]*\\.?\\d+)(.*)$/);if(!m)return;var num=parseFloat(m[2].replace(/,/g,'')),dec=(m[2].split('.')[1]||'').length,com=m[2].indexOf(',')>-1,t0=null;
+  function f(n){return com?n.toLocaleString('en-IN',{minimumFractionDigits:dec,maximumFractionDigits:dec}):n.toFixed(dec)}
+  function step(ts){if(!t0)t0=ts;var p=Math.min(1,(ts-t0)/1500),v=num*(1-Math.pow(1-p,3));el.textContent=m[1]+f(v)+m[3];if(p<1)requestAnimationFrame(step);else el.textContent=t}
+  requestAnimationFrame(step)})},{threshold:.6});
+ els.forEach(function(el){io.observe(el)});
+}
 })();"""
 
 def avatar(skin, shirt, hair, kind, bg):
     return f'<svg viewBox="-51 -168 102 102" role="img" aria-hidden="true"><rect x="-51" y="-168" width="102" height="102" fill="{bg}"/>' + person(0, -34, 1.0, skin, shirt, hair, kind).replace('<ellipse cx="0" cy="2" rx="30" ry="5" fill="#000" opacity=".12"/>', '') + '</svg>'
 
+def dl(i, n=3, step=100):
+    return f' data-aos="fade-up" data-aos-delay="{(i % n) * step}"'
+
 def cards(items, cols='g3'):
     out = []
-    for ic, t, d in items:
-        out.append(f'<div class="card"><div class="ico">{icon(ic)}</div><h3>{t}</h3><p>{d}</p></div>')
+    for i, (ic, t, d) in enumerate(items):
+        out.append(f'<div class="card"{dl(i)}><div class="ico">{icon(ic)}</div><h3>{t}</h3><p>{d}</p></div>')
     return f'<div class="grid {cols}">' + ''.join(out) + '</div>'
 
 def link_cards(items):
     out = []
-    for ic, t, d, href in items:
-        out.append(f'<a class="card" href="{href}"><div class="ico">{icon(ic)}</div><h3>{t}</h3><p>{d}</p><span class="more">Learn more {icon("arrow")}</span></a>')
+    for i, (ic, t, d, href) in enumerate(items):
+        out.append(f'<a class="card"{dl(i)} href="{href}"><div class="ico">{icon(ic)}</div><h3>{t}</h3><p>{d}</p><span class="more">Learn more {icon("arrow")}</span></a>')
     return '<div class="grid g3">' + ''.join(out) + '</div>'
 
 def head(eyebrow, title, lead='', c=False):
-    return f'<div class="head{" c" if c else ""}"><div class="eyebrow">{eyebrow}</div><h2>{title}</h2>' + (f'<p>{lead}</p>' if lead else '') + '</div>'
+    return f'<div class="head{" c" if c else ""}" data-aos="fade-up"><div class="eyebrow">{eyebrow}</div><h2>{title}</h2>' + (f'<p>{lead}</p>' if lead else '') + '</div>'
+
+STAT_ICONS = [('business', 'building'), ('ngo', 'heart'), ('payslip', 'file'), ('receipt', 'receipt'), ('donation', 'wallet'), ('filing', 'check'), ('rating', 'star'), ('state', 'globe')]
+def stat_icon(label, i):
+    l = label.lower()
+    for k, v in STAT_ICONS:
+        if k in l:
+            return v
+    return ['users', 'chart', 'clock', 'star'][i % 4]
 
 def stats(items):
-    return '<div class="stats">' + ''.join(f'<div class="stat"><b>{a}</b><span>{b}</span></div>' for a, b in items) + '</div>'
+    return '<div class="stats">' + ''.join(f'<div class="stat" data-aos="fade-up" data-aos-delay="{i * 100}"><i class="si">{icon(stat_icon(b, i))}</i><b data-count>{a}</b><span>{b}</span></div>' for i, (a, b) in enumerate(items)) + '</div>'
 
 def steps(items):
-    return '<div class="steps">' + ''.join(f'<div class="step"><h3>{t}</h3><p>{d}</p></div>' for t, d in items) + '</div>'
+    ics = ['target', 'bolt', 'award', 'rocket']
+    return '<div class="steps">' + ''.join(f'<div class="step" data-aos="fade-up" data-aos-delay="{i * 150}"><i class="stic">{icon(ics[i % 4])}</i><h3>{t}</h3><p>{d}</p></div>' for i, (t, d) in enumerate(items)) + '</div>'
 
 def quotes(items, av):
     out = []
     for i, (q, n, r) in enumerate(items):
-        out.append(f'<figure class="quote"><div class="stars" aria-label="5 out of 5">★★★★★</div><p>“{q}”</p><figcaption class="who">{av[i % len(av)]}<div><b>{n}</b><span>{r}</span></div></figcaption></figure>')
+        out.append(f'<figure class="quote"{dl(i)}><div class="stars" aria-label="5 out of 5">★★★★★</div><p>“{q}”</p><figcaption class="who">{av[i % len(av)]}<div><b>{n}</b><span>{r}</span></div></figcaption></figure>')
     return '<div class="grid g3">' + ''.join(out) + '</div>'
 
 def faq(items):
-    return '<div class="faq">' + ''.join(f'<details><summary>{q}</summary><p>{a}</p></details>' for q, a in items) + '</div>'
+    return '<div class="faq">' + ''.join(f'<details data-aos="fade-up" data-aos-delay="{i * 60}"><summary>{q}</summary><p>{a}</p></details>' for i, (q, a) in enumerate(items)) + '</div>'
 
 def checks(items):
-    return '<ul class="list">' + ''.join(f'<li>{icon("check")}<div><b>{t}</b><span>{d}</span></div></li>' for t, d in items) + '</ul>'
+    return '<ul class="list">' + ''.join(f'<li data-aos="fade-left" data-aos-delay="{i * 90}">{icon("check")}<div><b>{t}</b><span>{d}</span></div></li>' for i, (t, d) in enumerate(items)) + '</ul>'
 
 def band(S_, title, text, label, href='contact.html'):
-    return f'<section><div class="wrap"><div class="band"><div><h2>{title}</h2><p>{text}</p></div><a class="btn acc" href="{href}">{label} {icon("arrow")}</a></div></div></section>'
+    return f'<section><div class="wrap"><div class="band" data-aos="zoom-in"><div><h2>{title}</h2><p>{text}</p></div><a class="btn acc" href="{href}">{label} {icon("arrow")}</a></div></div></section>'
 
 def contact_body(S_, art, topics):
     opts = ''.join(f'<option>{t}</option>' for t in topics)
@@ -91,6 +115,15 @@ def contact_body(S_, art, topics):
 def logo(S_):
     return S_['logo']
 
+def animate(b):
+    for pat in (r'(<div class="plan[^"]*")(>)', r'(<form class="form")( )', r'(<div class="tblwrap")(>)', r'(<div class="info")(>)'):
+        k = [0]
+        def add(m):
+            k[0] += 1
+            return m.group(1) + f' data-aos="fade-up" data-aos-delay="{(k[0] - 1) % 3 * 120}"' + m.group(2)
+        b = re.sub(pat, add, b)
+    return b
+
 def page(S_, slug, title, desc, body, hero_html=None):
     nav = ''.join(f'<a href="{h}"{" aria-current=\"page\"" if h == slug else ""}>{t}</a>' for t, h in S_['nav'])
     foot_nav = ''.join(f'<a href="{h}">{t}</a>' for t, h in S_['nav'])
@@ -103,19 +136,19 @@ def page(S_, slug, title, desc, body, hero_html=None):
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{S_['fonts']}">
-<link rel="stylesheet" href="style.css"></head>
-<body><a class="skip" href="#site">Skip to content</a>
+<link rel="stylesheet" href="aos.css"><link rel="stylesheet" href="style.css"><noscript><style>[data-aos]{{opacity:1!important;transform:none!important}}</style></noscript></head>
+<body><div class="sp" aria-hidden="true"></div><a class="skip" href="#site">Skip to content</a>
 <header class="top"><div class="wrap"><a class="brand" href="index.html" aria-label="{S_['name']} home">{S_['logo']}<span>{S_['name']}<small>{S_['tag']}</small></span></a>
 <nav class="main" aria-label="Main">{nav}</nav>
 <a class="btn" href="contact.html">{S_['cta']}</a>
 <button class="burger" aria-label="Menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div></header>
-<main id="site">{body}</main>
+<main id="site">{animate(body)}</main>
 <footer><div class="wrap"><div class="cols">
 <div><a class="brand" href="index.html">{S_['logo']}<span>{S_['name']}<small>{S_['tag']}</small></span></a><p>{S_['foot_text']}</p></div>
 <div><h4>Explore</h4><nav aria-label="Company">{foot_nav}</nav></div><div><h4>More</h4>{foot_more}</div>
-<div><h4>Contact</h4><p>{S_['address']}</p><a href="tel:{S_['phone'].replace(' ', '')}">{S_['phone']}</a><a href="mailto:{S_['email']}">{S_['email']}</a></div></div>
+<div><h4>Contact</h4><p class="fi">{icon("pin", 18)}<span>{S_['address']}</span></p><a class="fi" href="tel:{S_['phone'].replace(' ', '')}">{icon("phone", 18)}<span>{S_['phone']}</span></a><a class="fi" href="mailto:{S_['email']}">{icon("mail", 18)}<span>{S_['email']}</span></a></div></div>
 <div class="fine"><span>© <span id="yr">2026</span> {S_['legal']}. All names, figures and contact details on this site are sample content.</span><span>Made with care in India</span></div></div></footer>
-<script src="site.js"></script></body></html>'''
+<a class="totop" href="#site" aria-label="Back to top">{icon("arrow", 22)}</a><script src="aos.js"></script><script src="site.js"></script></body></html>'''
 
 def pagehero(S_, crumb, title, lead, art):
     return f'<section class="pagehero"><div class="wrap"><div><div class="crumbs"><a href="index.html">Home</a> / {crumb}</div><h1>{title}</h1><p>{lead}</p></div><div>{art}</div></div></section>'
@@ -125,16 +158,16 @@ def hero(S_, kicker_ic, kicker, h1, lead, ticks, art, ctas):
             f'<div class="cta">{ctas}</div><ul class="ticks">' + ''.join(f'<li>{icon("check")}{t}</li>' for t in ticks) + f'</ul></div><div>{art}</div></div></section>')
 
 def split(art, inner, rev=False):
-    return f'<div class="split{" rev" if rev else ""}"><div class="art-box">{art}</div><div>{inner}</div></div>'
+    return f'<div class="split{" rev" if rev else ""}"><div class="art-box" data-aos="{"fade-left" if rev else "fade-right"}">{art}</div><div data-aos="{"fade-right" if rev else "fade-left"}">{inner}</div></div>'
 
 def blocks(items):
     out = []
     for ic, t, d, pts in items:
-        out.append(f'<div class="block"><div class="ico">{icon(ic)}</div><div><h3>{t}</h3><p>{d}</p><ul class="list">' + ''.join(f'<li>{icon("check")}<span style="color:var(--ink)">{p}</span></li>' for p in pts) + '</ul></div></div>')
+        out.append(f'<div class="block" data-aos="fade-up"><div class="ico">{icon(ic)}</div><div><h3>{t}</h3><p>{d}</p><ul class="list">' + ''.join(f'<li>{icon("check")}<span style="color:var(--ink)">{p}</span></li>' for p in pts) + '</ul></div></div>')
     return ''.join(out)
 
 def team(members):
-    return '<div class="team">' + ''.join(f'<div class="member">{av}<b>{n}</b><span>{r}</span></div>' for av, n, r in members) + '</div>'
+    return '<div class="team">' + ''.join(f'<div class="member" data-aos="zoom-in" data-aos-delay="{i * 90}">{av}<b>{n}</b><span>{r}</span></div>' for i, (av, n, r) in enumerate(members)) + '</div>'
 
 def terms(S_):
     return pagehero(S_, 'Terms', 'Terms of use', 'The simple rules for using this website.', '') + f'<section><div class="wrap" style="max-width:820px"><p>This is sample text for {S_["name"]}. Replace it with your own terms before going live.</p></div></section>'
@@ -156,6 +189,8 @@ def write_site(S_, pages, outdir):
     open(os.path.join(outdir, 'style.css'), 'w').write(css)
     open(os.path.join(outdir, 'site.js'), 'w').write(JS + "\ndocument.getElementById('yr')&&(document.getElementById('yr').textContent=new Date().getFullYear());")
     open(os.path.join(outdir, 'favicon.svg'), 'w').write(S_['logo'].replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ', 1))
+    for v in ('aos.js', 'aos.css'):
+        shutil.copy(os.path.join(HERE, 'vendor', v), os.path.join(outdir, v))
     for slug, (title, desc, body) in pages.items():
         open(os.path.join(outdir, slug), 'w').write(page(S_, slug, title, desc, body))
     open(os.path.join(outdir, 'robots.txt'), 'w').write('User-agent: *\nAllow: /\n')

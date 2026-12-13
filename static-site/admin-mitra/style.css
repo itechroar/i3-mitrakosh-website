@@ -255,3 +255,31 @@ footer .brand:hover{padding-left:0}
 .hero::before{-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
 .plan.hot .list span,.plan.hot li span,.plan.hot p{color:#ffffffe0!important}
 .plan.hot>p:first-of-type{color:#ffffffb0!important}
+
+/* ---------- motion and icon layer ---------- */
+.sp{position:fixed;left:0;top:0;height:3px;width:100%;background:linear-gradient(90deg,var(--pri),var(--acc));transform-origin:0 50%;transform:scaleX(0);z-index:100;pointer-events:none}
+.totop{position:fixed;right:20px;bottom:20px;width:48px;height:48px;border-radius:50%;background:var(--pri);color:#fff;display:grid;place-items:center;box-shadow:0 12px 24px -10px var(--pri-d);opacity:0;transform:translateY(14px);pointer-events:none;transition:opacity .25s,transform .25s,background .2s;z-index:60}
+.totop .ic{transform:rotate(-90deg)}.totop.show{opacity:1;transform:none;pointer-events:auto}.totop:hover{background:var(--pri-d)}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@keyframes grow{from{width:0}to{width:26px}}
+.hero .art{animation:bob 8s ease-in-out 1.2s infinite}
+.aos-animate .eyebrow::before,.eyebrow.aos-animate::before{animation:grow .7s .25s both}
+.btn{position:relative;overflow:hidden}
+.btn::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.3) 50%,transparent 70%);transform:translateX(-130%);transition:transform .6s}
+.btn:hover::after{transform:translateX(130%)}.btn.alt::after{display:none}
+.card:hover .ico .ic{transform:rotate(-8deg) scale(1.12)}.ico .ic{transition:transform .25s}
+.card .ico{position:relative}.card .ico::after{content:"";position:absolute;inset:-5px;border-radius:calc(var(--ri) + 4px);border:1.5px dashed color-mix(in srgb,var(--pri) 40%,transparent);opacity:0;transform:scale(.85);transition:opacity .25s,transform .25s}
+.card:hover .ico::after{opacity:1;transform:none}
+.si{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:#ffffff1c;color:var(--acc);margin-bottom:14px;font-style:normal}.si .ic{width:24px;height:24px}
+.stat b::after{margin-top:10px}
+.stic{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--soft);color:var(--pri);margin-bottom:16px;font-style:normal;transition:background .2s,color .2s,transform .2s}
+.stic .ic{width:24px;height:24px}.step:hover .stic{background:var(--pri);color:#fff;transform:translateY(-3px)}
+.step{padding-top:22px}.step::before{display:inline-block;font-size:2.6rem;margin-bottom:10px;position:absolute;right:0;top:18px;opacity:.9}
+.step{position:relative}
+footer .fi{display:flex;align-items:flex-start;gap:10px}footer .fi .ic{flex:none;width:18px;height:18px;margin-top:5px;color:var(--acc)}
+footer a.fi:hover{padding-left:0}
+.pagehero .crumbs a{transition:color .15s}
+@media (max-width:980px){.step::before{position:static}}
+@media (prefers-reduced-motion:reduce){.hero .art{animation:none}.btn::after{display:none}.sp,.totop{transition:none}}
+.step::before{left:auto}
+.stic{background:#fff;box-shadow:0 6px 14px -8px color-mix(in srgb,var(--pri-d) 55%,transparent),0 0 0 1px color-mix(in srgb,var(--pri) 14%,transparent)}
