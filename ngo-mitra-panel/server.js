@@ -116,5 +116,5 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT || 3000);
 if (require.main === module) { require('./src/privacy').schedule(); }
-if (require.main === module) app.listen(port, () => console.log(`Site: http://localhost:${port}   Admin: http://localhost:${port}/admin/`));
+if (require.main === module) require('./src/access').seed().catch((e) => console.error('role setup failed:', e.message)).then(() => app.listen(port, () => console.log(`Site: http://localhost:${port}   Admin: http://localhost:${port}/admin/`)));
 module.exports = app;

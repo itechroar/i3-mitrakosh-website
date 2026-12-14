@@ -2,6 +2,16 @@
   'use strict';
   var app = document.getElementById('app');
   var state = { user: null, csrf: '', newCount: 0 };
+  // What the signed-in role may do. The server checks every request too; this only hides what would be refused.
+  function can(p) { var ps = (state.user && state.user.perms) || []; return ps.indexOf('*') > -1 || ps.indexOf(p) > -1; }
+  var NAVP = { inbox: 'requests.view', pages: 'pages.view', seo: 'seo.view', company: 'company.view', media: 'media.view', design: 'design.edit', exit: 'exit.view', apps: 'apps.view', depts: 'depts.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', activity: 'activity.view' };
+  function allowed(route) { return !NAVP[route] || can(NAVP[route]) || (route === 'roles' && can('users.manage')); }
+  function lock(el, why) {
+    function dis() { el.querySelectorAll('input,textarea,select,button').forEach(function (b) { if (b.closest('.tabs') || b.closest('.plist') || b.hasAttribute('data-keep') || b.closest('.modal')) return; b.disabled = true; }); }
+    dis(); new MutationObserver(dis).observe(el, { childList: true, subtree: true });
+    var n = h('p', { 'class': 'muted', style: 'background:var(--blue-t,#eef3f8);padding:8px 12px;border-radius:8px' }, why || 'Your role can look at this but not change it.');
+    el.insertBefore(n, el.children[2] || null); return el;
+  }
 
   // ---------- helpers
   function h(tag, attrs) {
@@ -86,29 +96,30 @@
   }
 
   // ---------- shell
-  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
+  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
   function icon(d, size) { var w = document.createElement('span'); w.style.display = 'inline-flex'; w.innerHTML = '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; return w.firstChild; }
-  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
+  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['roles', 'Roles and access', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
   function shell(route, content) {
     var nav = h('nav', { 'aria-label': 'Admin' });
     NAV.forEach(function (n) {
-      if (n[2] && state.user.role !== 'admin') return;
       if (n[0] === '#') { nav.appendChild(h('div', { 'class': 'navh' }, n[1])); return; }
+      if (!allowed(n[0])) return;
       var a = h('a', { href: '#/' + n[0], 'class': route === n[0] ? 'on' : '' }, icon(ICO[n[0]]), h('span', null, n[1]));
       if (n[0] === 'inbox' && state.newCount) a.appendChild(h('span', { 'class': 'badge' }, state.newCount));
       if (n[0] === 'apps' && state.wfAwait) a.appendChild(h('span', { 'class': 'badge' }, state.wfAwait));
       if (n[0] === 'exit' && state.exitAttn) a.appendChild(h('span', { 'class': 'badge' }, state.exitAttn));
       nav.appendChild(a);
     });
+    Array.prototype.slice.call(nav.children).forEach(function (el, i, all) { if (el.className === 'navh' && (!all[i + 1] || all[i + 1].className === 'navh')) nav.removeChild(el); });
     var shellEl = h('div', { 'class': 'shell' },
       h('aside', { 'class': 'side' }, h('div', { 'class': 'brand' }, h('i', null, 'AM'), h('span', null, 'Admin Mitra', h('small', null, 'Website admin'))), nav,
-        h('div', { 'class': 'who' }, h('b', null, state.user.name), state.user.role === 'admin' ? 'Administrator' : 'Editor',
+        h('div', { 'class': 'who' }, h('b', null, state.user.name), state.user.role_label || state.user.role,
           h('div', null, h('a', { href: '/', target: '_blank', rel: 'noopener', 'class': 'sidelinks' }, 'View website'),
             h('a', { href: '#/password', 'class': 'sidelinks' }, 'Change password')),
           h('button', { onclick: function () { api('POST', '/logout', {}).then(function () { state.user = null; render(); }); } }, 'Sign out'))),
       h('main', null, content));
     var oldBell = document.querySelector('.bell-fixed'); if (oldBell) oldBell.remove();
-    if (window.I3Bell && state.user.role === 'admin') { var bf = h('div', { 'class': 'bell-fixed' }); document.body.appendChild(bf); I3Bell.mount(bf, { load: function () { return api('GET', '/wf/notifications'); }, markRead: function () { return api('POST', '/wf/notifications/read', {}); }, go: function (l) { if (l) location.hash = l; } }); }
+    if (window.I3Bell && (can('apps.view') || can('exit.view') || can('depts.view'))) { var bf = h('div', { 'class': 'bell-fixed' }); document.body.appendChild(bf); I3Bell.mount(bf, { load: function () { return api('GET', '/wf/notifications'); }, markRead: function () { return api('POST', '/wf/notifications/read', {}); }, go: function (l) { if (l) location.hash = l; } }); }
     return shellEl;
   }
 
@@ -149,12 +160,12 @@
         h('tbody', null, s.recent.map(function (r) { return h('tr', { 'class': 'click', onclick: function () { location.hash = '#/inbox'; } }, h('td', null, fmt(r.created_at)), h('td', null, r.name || r.email || 'Unknown'), h('td', null, r.kind), h('td', null, h('span', { 'class': 'tag ' + r.status }, STATUS[r.status]))); }))));
       box.appendChild(c);
       refreshNav();
-      if (state.user.role === 'admin') {
+      if (can('exit.view')) {
         var slot = h('div'); box.insertBefore(slot, box.children[3] || null);
         api('GET', '/exit/employees').then(function (rows) { slot.appendChild(exitWidget(rows)); refreshNav(); }).catch(function () {});
         var act = h('div', { 'class': 'card' }, h('h2', null, 'Recent activity', h('a', { href: '#/activity', 'class': 'seeall' }, 'See all')));
         box.appendChild(act);
-        api('GET', '/activity').then(function (rows) { act.appendChild(h('div', { 'class': 'feed' }, rows.slice(0, 6).map(feedRow))); }).catch(function () {});
+        (can('activity.view') ? api('GET', '/activity') : Promise.reject()).then(function (rows) { act.appendChild(h('div', { 'class': 'feed' }, rows.slice(0, 6).map(feedRow))); }).catch(function () {});
       }
     }).catch(fail);
     return box;
@@ -217,7 +228,7 @@
     }
     drawChips(); load();
     return h('div', null, h('h1', null, 'Requests'), h('p', { 'class': 'sub' }, 'Quote requests and messages from your website forms.'),
-      h('div', { 'class': 'bar' }, chips, search, h('a', { 'class': 'btn sec', href: '/api/admin/submissions.csv', style: 'margin-left:auto' }, 'Download CSV')), list);
+      h('div', { 'class': 'bar' }, chips, search, can('requests.export') ? h('a', { 'class': 'btn sec', href: '/api/admin/submissions.csv', style: 'margin-left:auto' }, 'Download CSV') : null), list);
   }
   function openRequest(s, reload) {
     var status = h('select', { 'aria-label': 'Status' }, Object.keys(STATUS).map(function (k) { return h('option', { value: k, selected: k === s.status }, STATUS[k]); }));
@@ -225,8 +236,8 @@
     var dl = h('dl', { 'class': 'detail' }, h('dt', null, 'Received'), h('dd', null, fmt(s.created_at)), h('dt', null, 'Type'), h('dd', null, s.kind + (s.subject ? ' (' + s.subject + ')' : '')));
     Object.keys(s.fields).forEach(function (k) { dl.appendChild(h('dt', null, k)); dl.appendChild(h('dd', null, s.fields[k])); });
     var m;
-    var save = h('button', { onclick: function () { api('PATCH', '/submissions/' + s.id, { status: status.value, notes: notes.value }).then(function () { toast('Saved'); m.close(); reload(); }).catch(fail); } }, 'Save');
-    var del = h('button', { 'class': 'danger', onclick: function () { confirmBox('Delete this request?', 'It will be removed for good.').then(function (y) { if (y) api('DELETE', '/submissions/' + s.id).then(function () { toast('Deleted'); m.close(); reload(); }).catch(fail); }); } }, 'Delete');
+    var save = !can('requests.manage') ? null : h('button', { onclick: function () { api('PATCH', '/submissions/' + s.id, { status: status.value, notes: notes.value }).then(function () { toast('Saved'); m.close(); reload(); }).catch(fail); } }, 'Save');
+    var del = !can('requests.delete') ? null : h('button', { 'class': 'danger', onclick: function () { confirmBox('Delete this request?', 'It will be removed for good.').then(function (y) { if (y) api('DELETE', '/submissions/' + s.id).then(function () { toast('Deleted'); m.close(); reload(); }).catch(fail); }); } }, 'Delete');
     var reply = s.email ? h('a', { 'class': 'btn sec', href: 'mailto:' + s.email + '?subject=' + encodeURIComponent('Re: ' + (s.subject || 'your request')) }, 'Reply by email') : null;
     m = modal(s.name || 'Request', h('div', null, dl, h('label', { 'class': 'f', style: 'margin-top:16px' }, 'Status', status), h('label', { 'class': 'f' }, 'Notes', notes)), [del, reply, save], true);
   }
@@ -478,21 +489,24 @@
 
   // ---------- users
   function users() {
-    var c = h('div', { 'class': 'card' });
+    var c = h('div', { 'class': 'card' }), manage = can('users.manage'), roleOpts = [];
     function load() {
       api('GET', '/users').then(function (list) {
         clear(c);
         c.appendChild(h('table', null, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Last sign in', ''].map(function (x) { return h('th', null, x); }))),
-          h('tbody', null, list.map(function (u) { return h('tr', null, h('td', null, u.name, u.active ? '' : h('span', { 'class': 'tag spam', style: 'margin-left:8px' }, 'Disabled')), h('td', null, u.email), h('td', null, u.role === 'admin' ? 'Administrator' : 'Editor'), h('td', null, fmt(u.last_login)),
-            h('td', null, h('button', { 'class': 'sec sm', onclick: function () { userForm(u, load); } }, 'Edit'))); }))));
+          h('tbody', null, list.map(function (u) { return h('tr', null, h('td', null, u.name, u.active ? '' : h('span', { 'class': 'tag spam', style: 'margin-left:8px' }, 'Disabled')), h('td', null, u.email), h('td', null, u.role_label || u.role), h('td', null, fmt(u.last_login)),
+            h('td', null, manage ? h('button', { 'class': 'sec sm', onclick: function () { userForm(u, load, roleOpts); } }, 'Edit') : null)); }))));
       }).catch(fail);
     }
+    if (manage) api('GET', '/roles').then(function (r) { roleOpts = r.roles; }).catch(function () {});
     load();
-    return h('div', null, h('h1', null, 'Users'), h('p', { 'class': 'sub' }, 'Administrators manage everything. Editors can change content and answer requests.'), h('div', { 'class': 'bar' }, h('button', { onclick: function () { userForm(null, load); } }, 'Add a user')), c);
+    return h('div', null, h('h1', null, 'Users'), h('p', { 'class': 'sub' }, 'Each person has one role. The role decides what they can see and change. ', can('roles.view') || manage ? h('a', { href: '#/roles' }, 'See roles') : null),
+      manage ? h('div', { 'class': 'bar' }, h('button', { onclick: function () { userForm(null, load, roleOpts); } }, 'Add a user')) : null, c);
   }
-  function userForm(u, reload) {
+  function userForm(u, reload, roleOpts) {
     var name = h('input', { value: u ? u.name : '' }), email = h('input', { type: 'email', value: u ? u.email : '', disabled: !!u });
-    var role = h('select', null, [['editor', 'Editor'], ['admin', 'Administrator']].map(function (r) { return h('option', { value: r[0], selected: u && u.role === r[0] }, r[1]); }));
+    var role = h('select', null, (roleOpts && roleOpts.length ? roleOpts : [{ key: 'editor', label: 'Editor' }]).map(function (r) { return h('option', { value: r.key, selected: (u ? u.role : 'editor') === r.key }, r.label); }));
+    var note = h('small', { 'class': 'muted' }, ''); function showNote() { var r = (roleOpts || []).filter(function (x) { return x.key === role.value; })[0]; note.textContent = r ? r.description : ''; } role.addEventListener('change', showNote); showNote();
     var pw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: u ? 'Leave empty to keep the current one' : 'At least 10 characters' });
     var active = h('input', { type: 'checkbox', style: 'width:auto', checked: u ? u.active : true });
     var m;
@@ -501,8 +515,54 @@
       api(u ? 'PUT' : 'POST', u ? '/users/' + u.id : '/users', body).then(function () { toast('Saved'); m.close(); reload(); }).catch(fail);
     } }, 'Save');
     var del = u ? h('button', { 'class': 'danger', onclick: function () { confirmBox('Delete this user?', u.email).then(function (y) { if (y) api('DELETE', '/users/' + u.id).then(function () { toast('Deleted'); m.close(); reload(); }).catch(fail); }); } }, 'Delete') : null;
-    m = modal(u ? 'Edit user' : 'Add a user', h('div', null, h('label', { 'class': 'f' }, 'Name', name), h('label', { 'class': 'f' }, 'Email', email), h('label', { 'class': 'f' }, 'Role', role), h('label', { 'class': 'f' }, 'Password', pw),
+    m = modal(u ? 'Edit user' : 'Add a user', h('div', null, h('label', { 'class': 'f' }, 'Name', name), h('label', { 'class': 'f' }, 'Email', email), h('label', { 'class': 'f' }, 'Role', role, note), h('label', { 'class': 'f' }, 'Password', pw),
       u ? h('label', { 'class': 'muted', style: 'display:flex;gap:8px;align-items:center' }, active, 'Can sign in') : null), [del, h('button', { 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), save]);
+  }
+
+  // ---------- roles and access
+  function roles() {
+    var manage = can('roles.manage'), box = h('div', null, h('h1', null, 'Roles and access'), h('p', { 'class': 'sub' }, 'A role is a set of things a person may see or change. Built-in roles are fixed. Make your own for anything else.'));
+    var bar = h('div', { 'class': 'bar' }), list = h('div'); box.appendChild(bar); box.appendChild(list);
+    var data;
+    function load() {
+      api('GET', '/roles').then(function (d) {
+        data = d; clear(list); clear(bar);
+        if (manage) bar.appendChild(h('button', { onclick: function () { roleForm(null); } }, 'New role'));
+        d.roles.forEach(function (r) {
+          var ps = r.perms.indexOf('*') > -1 ? ['Everything'] : labels(r.perms);
+          list.appendChild(h('div', { 'class': 'card' }, h('div', { 'class': 'bar' }, h('h2', { style: 'margin:0' }, r.label), h('span', { 'class': 'tag', style: 'margin-left:8px' }, r.system ? 'Built in' : 'Custom'), h('span', { 'class': 'muted', style: 'margin-left:8px' }, r.users + (r.users === 1 ? ' user' : ' users')),
+            manage ? h('button', { 'class': 'sec sm', style: 'margin-left:auto', onclick: function () { roleForm(r); } }, r.system ? 'View' : 'Edit') : null),
+            h('p', { 'class': 'muted' }, r.description || 'No description.'), h('p', { style: 'margin:0;line-height:1.7' }, ps.join(', ') || 'No access yet.')));
+        });
+      }).catch(fail);
+    }
+    function labels(keys) { var out = []; data.catalog.forEach(function (g) { g.perms.forEach(function (p) { if (keys.indexOf(p.key) > -1) out.push(p.label); }); }); return out; }
+    function roleForm(r) {
+      var locked = r && r.system, label = h('input', { value: r ? r.label : '', maxlength: 60, disabled: locked }), desc = h('input', { value: r ? r.description : '', maxlength: 200, disabled: locked, placeholder: 'What this role is for' });
+      var picks = {}, groups = h('div');
+      var IMPL = { 'requests.manage': ['requests.view'], 'requests.export': ['requests.view'], 'requests.delete': ['requests.view'], 'pages.edit': ['pages.view'], 'company.edit': ['company.view'], 'media.manage': ['media.view'], 'exit.manage': ['exit.view'], 'apps.manage': ['apps.view'], 'depts.manage': ['depts.view'], 'users.manage': ['users.view'], 'roles.manage': ['roles.view', 'users.view'] };
+      var all = r && r.perms.indexOf('*') > -1;
+      data.catalog.forEach(function (g) {
+        var col = h('fieldset', { style: 'border:1px solid var(--line,#d9e1e8);border-radius:10px;padding:10px 14px;margin:0 0 10px' }, h('legend', { style: 'padding:0 6px;font-weight:600' }, g.group));
+        g.perms.forEach(function (p) {
+          // Someone can only hand out what they hold themselves.
+          var mine = can(p.key);
+          var cb = h('input', { type: 'checkbox', style: 'width:auto', checked: all || (r && r.perms.indexOf(p.key) > -1), disabled: locked || !mine });
+          cb.addEventListener('change', function () { if (cb.checked) (IMPL[p.key] || []).forEach(function (k) { if (picks[k] && !picks[k].disabled) picks[k].checked = true; }); else Object.keys(IMPL).forEach(function (k) { if (IMPL[k].indexOf(p.key) > -1 && picks[k]) picks[k].checked = false; }); });
+          picks[p.key] = cb; col.appendChild(h('label', { 'class': 'muted', style: 'display:flex;gap:8px;align-items:center;padding:3px 0' }, cb, p.label));
+        });
+        groups.appendChild(col);
+      });
+      var m;
+      var save = locked ? null : h('button', { onclick: function () {
+        var perms = Object.keys(picks).filter(function (k) { return picks[k].checked; });
+        api(r ? 'PUT' : 'POST', r ? '/roles/' + r.key : '/roles', { label: label.value, description: desc.value, perms: perms }).then(function () { toast('Saved'); m.close(); load(); }).catch(fail);
+      } }, 'Save');
+      var del = r && !locked ? h('button', { 'class': 'danger', onclick: function () { confirmBox('Delete this role?', r.label).then(function (y) { if (y) api('DELETE', '/roles/' + r.key).then(function () { toast('Deleted'); m.close(); load(); }).catch(fail); }); } }, 'Delete') : null;
+      m = modal(r ? (locked ? r.label : 'Edit role') : 'New role', h('div', null, locked ? h('p', { 'class': 'muted' }, 'Built-in roles cannot be changed.') : null, h('label', { 'class': 'f' }, 'Name', label), h('label', { 'class': 'f' }, 'Description', desc), groups), [del, h('button', { 'class': 'sec', onclick: function () { m.close(); } }, locked ? 'Close' : 'Cancel'), save], true);
+    }
+    load();
+    return box;
   }
 
   // ---------- settings, password, activity
@@ -1295,13 +1355,14 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     if (!state.user) { app.appendChild(loginView()); return; }
     var parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
     var route = parts[0], view;
-    if (state.user.role !== 'admin' && ['users', 'settings', 'activity', 'design', 'exit', 'depts', 'apps'].indexOf(route) > -1) route = '';
+    if (!allowed(route)) route = '';
     if (route === 'inbox') view = inbox();
-    else if (route === 'pages') view = pages(parts[1], parts[2]);
-    else if (route === 'company') view = company();
+    else if (route === 'pages') { view = pages(parts[1], parts[2]); if (!can('pages.edit')) lock(view); }
+    else if (route === 'company') { view = company(); if (!can('company.edit')) lock(view); }
     else if (route === 'seo') view = seo();
-    else if (route === 'media') view = media();
+    else if (route === 'media') { view = media(); if (!can('media.manage')) lock(view); }
     else if (route === 'users') view = users();
+    else if (route === 'roles') view = roles();
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
     else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList(parts[1]);

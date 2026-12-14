@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 const { q } = require('./db');
 const { wrap, audit, clean, SAFE_VALUE, EMAIL, V } = require('./util');
 const content = require('./content');
+const ACC = require('./access');
 const R = require('./render');
 
 const router = express.Router();
@@ -37,13 +38,18 @@ router.post('/login', loginLimit, wrap(async (req, res) => {
   req.session.csrf = crypto.randomBytes(24).toString('hex');
   await q('UPDATE users SET last_login = now() WHERE id = $1', [u.id]);
   await audit(req, 'login');
-  res.json({ user: req.session.user, csrf: req.session.csrf });
+  const lr = await ACC.role(u.role);
+  res.json({ user: { ...req.session.user, role_label: lr ? lr.label : u.role, perms: lr ? lr.perms : [] }, csrf: req.session.csrf });
 }));
 
-router.get('/me', (req, res) => {
+router.get('/me', wrap(async (req, res) => {
   if (!req.session.user) return res.json({ user: null });
-  res.json({ user: req.session.user, csrf: req.session.csrf });
-});
+  const u = await ACC.user(req.session.user.id);
+  if (!u || !u.active) return req.session.destroy(() => res.json({ user: null }));
+  const r = await ACC.role(u.role);
+  req.session.user.role = u.role;
+  res.json({ user: { ...req.session.user, role_label: r ? r.label : u.role, perms: r ? r.perms : [] }, csrf: req.session.csrf });
+}));
 
 // Everything below needs a signed-in user.
 router.use((req, res, next) => {
@@ -51,9 +57,9 @@ router.use((req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-csrf-token') !== req.session.csrf) return bad(res, 'Your session expired. Reload the page.', 403);
   next();
 });
-const adminOnly = (req, res, next) => (req.session.user.role === 'admin' ? next() : bad(res, 'Only administrators can do this.', 403));
-
-router.use('/wf', adminOnly, require('./workflow').admin);
+// Role check for every route below (see access.js for the table).
+router.use(ACC.authorize(audit));
+router.use('/wf', require('./workflow').admin);
 router.post('/logout', wrap(async (req, res) => { await audit(req, 'logout'); req.session.destroy(() => res.json({ ok: true })); }));
 
 router.post('/password', wrap(async (req, res) => {
@@ -342,68 +348,129 @@ router.delete('/media/:id', wrap(async (req, res) => {
 // ---- Users (administrators only)
 // Data Principal requests (DPDP Act 2023): access/export and erasure by email address.
 const PRIV = require('./privacy');
-router.get('/privacy/export', adminOnly, wrap(async (req, res) => {
+router.get('/privacy/export', wrap(async (req, res) => {
   const email = clean(req.query.email, 200).trim().toLowerCase();
   if (!EMAIL.test(email)) return bad(res, V.email(email).error);
   const rows = await PRIV.exportFor(email); await audit(req, 'privacy export', email);
   res.set('Content-Disposition', 'attachment; filename="personal-data-request.json"').json({ email, exported_at: new Date().toISOString(), records: rows });
 }));
-router.post('/privacy/erase', adminOnly, wrap(async (req, res) => {
+router.post('/privacy/erase', wrap(async (req, res) => {
   const email = clean(req.body.email, 200).trim().toLowerCase();
   if (!EMAIL.test(email)) return bad(res, V.email(email).error);
   const n = await PRIV.eraseFor(email); await audit(req, 'privacy erase', email + ' (' + n + ' records)');
   res.json({ ok: true, removed: n });
 }));
-router.post('/privacy/purge', adminOnly, wrap(async (req, res) => { const r = await PRIV.purge(); await audit(req, 'retention purge', JSON.stringify(r)); res.json({ ok: true, ...r }); }));
+router.post('/privacy/purge', wrap(async (req, res) => { const r = await PRIV.purge(); await audit(req, 'retention purge', JSON.stringify(r)); res.json({ ok: true, ...r }); }));
 
-router.get('/users', adminOnly, wrap(async (req, res) => res.json((await q('SELECT id, email, name, role, active, created_at, last_login FROM users ORDER BY id')).rows)));
-router.post('/users', adminOnly, wrap(async (req, res) => {
+// ---- Users and roles
+const roleList = async () => (await q('SELECT r.key, r.label, r.description, r.perms, r.system, (SELECT count(*)::int FROM users u WHERE u.role = r.key) AS users FROM roles r ORDER BY r.system DESC, r.label')).rows;
+// Someone with "manage users" may only hand out roles that are no stronger than their own.
+const canGive = (req, roleRow) => !!roleRow && ACC.covers(req.perms, roleRow.perms);
+const adminsLeft = async (exceptId) => (await q("SELECT count(*)::int AS n FROM users u JOIN roles r ON r.key = u.role WHERE u.active AND '*' = ANY(r.perms) AND u.id <> $1", [exceptId])).rows[0].n;
+router.get('/users', wrap(async (req, res) => {
+  const rows = (await q('SELECT u.id, u.email, u.name, u.role, r.label AS role_label, u.active, u.created_at, u.last_login FROM users u LEFT JOIN roles r ON r.key = u.role ORDER BY u.id')).rows;
+  res.json(rows);
+}));
+router.post('/users', wrap(async (req, res) => {
   const email = clean(req.body.email, 200).trim().toLowerCase(), name = clean(req.body.name, 100).trim();
   if (!V.name(name).ok) return bad(res, V.name(name).error);
   if (!EMAIL.test(email)) return bad(res, V.email(email).error);
   if (String(req.body.password || '').length < 10) return bad(res, 'The password needs at least 10 characters.');
-  const role = req.body.role === 'admin' ? 'admin' : 'editor';
+  const rr = await ACC.role(String(req.body.role || 'editor'));
+  if (!rr) return bad(res, 'Choose a role.');
+  if (!canGive(req, rr)) return bad(res, 'You cannot give a role with more access than your own.', 403);
   try {
-    const r = await q('INSERT INTO users (email, name, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id, email, name, role, active', [email, name, await bcrypt.hash(String(req.body.password), 12), role]);
-    await audit(req, 'user added', email); res.json(r.rows[0]);
+    const r = await q('INSERT INTO users (email, name, password_hash, role) VALUES ($1,$2,$3,$4) RETURNING id, email, name, role, active', [email, name, await bcrypt.hash(String(req.body.password), 12), rr.key]);
+    await audit(req, 'user added', email + ' as ' + rr.key); res.json(r.rows[0]);
   } catch (e) { if (e.code === '23505') return bad(res, 'A user with that email already exists.', 409); throw e; }
 }));
-router.put('/users/:id', adminOnly, wrap(async (req, res) => {
+router.put('/users/:id', wrap(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   const cur = (await q('SELECT * FROM users WHERE id = $1', [id])).rows[0];
   if (!cur) return bad(res, 'Not found.', 404);
-  const role = req.body.role === 'admin' ? 'admin' : req.body.role === 'editor' ? 'editor' : cur.role;
+  const curRole = await ACC.role(cur.role);
+  if (!canGive(req, curRole || { perms: ['*'] })) return bad(res, 'You cannot change a user who has more access than you.', 403);
+  const newKey = req.body.role === undefined ? cur.role : String(req.body.role);
+  const nr = await ACC.role(newKey);
+  if (!nr) return bad(res, 'Choose a role.');
+  if (newKey !== cur.role && !canGive(req, nr)) return bad(res, 'You cannot give a role with more access than your own.', 403);
   const active = req.body.active === undefined ? cur.active : !!req.body.active;
-  if (id === req.session.user.id && (!active || role !== 'admin')) return bad(res, 'You cannot remove your own administrator access.');
+  if (id === req.session.user.id && (!active || newKey !== cur.role)) return bad(res, 'You cannot change your own role or disable your own account.');
+  if ((!active || newKey !== cur.role) && curRole && curRole.perms.includes('*') && cur.active && (await adminsLeft(id)) < 1) return bad(res, 'At least one active administrator must remain.');
   const name = clean(req.body.name || cur.name, 100).trim();
+  if (!V.name(name).ok) return bad(res, V.name(name).error);
   let hash = cur.password_hash;
   if (req.body.password) { if (String(req.body.password).length < 10) return bad(res, 'The password needs at least 10 characters.'); hash = await bcrypt.hash(String(req.body.password), 12); }
-  await q('UPDATE users SET name=$1, role=$2, active=$3, password_hash=$4 WHERE id=$5', [name, role, active, hash, id]);
-  await audit(req, 'user edited', cur.email);
+  await q('UPDATE users SET name=$1, role=$2, active=$3, password_hash=$4 WHERE id=$5', [name, newKey, active, hash, id]);
+  ACC.clear();
+  await audit(req, 'user edited', cur.email + (newKey !== cur.role ? ' role ' + cur.role + ' to ' + newKey : '') + (active !== cur.active ? (active ? ' enabled' : ' disabled') : ''));
   res.json({ ok: true });
 }));
-router.delete('/users/:id', adminOnly, wrap(async (req, res) => {
+router.delete('/users/:id', wrap(async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (id === req.session.user.id) return bad(res, 'You cannot delete your own account.');
-  await q('DELETE FROM users WHERE id = $1', [id]); await audit(req, 'user deleted', '#' + id);
+  const cur = (await q('SELECT * FROM users WHERE id = $1', [id])).rows[0];
+  if (!cur) return bad(res, 'Not found.', 404);
+  const curRole = await ACC.role(cur.role);
+  if (!canGive(req, curRole || { perms: ['*'] })) return bad(res, 'You cannot delete a user who has more access than you.', 403);
+  if (curRole && curRole.perms.includes('*') && cur.active && (await adminsLeft(id)) < 1) return bad(res, 'At least one active administrator must remain.');
+  await q('DELETE FROM users WHERE id = $1', [id]); ACC.clear(); await audit(req, 'user deleted', cur.email);
   res.json({ ok: true });
+}));
+
+router.get('/roles', wrap(async (req, res) => res.json({ roles: await roleList(), catalog: ACC.CATALOG.map((g) => ({ group: g.group, perms: g.perms.map(([key, label]) => ({ key, label })) })), mine: req.perms })));
+function roleBody(req) {
+  const label = clean(req.body.label, 60).trim(), description = clean(req.body.description, 200).trim();
+  const perms = ACC.normalise((Array.isArray(req.body.perms) ? req.body.perms : []).filter((p) => p !== '*'));
+  return { label, description, perms };
+}
+router.post('/roles', wrap(async (req, res) => {
+  const { label, description, perms } = roleBody(req);
+  if (label.length < 2) return bad(res, 'Give the role a name.');
+  if (!V.noMarkup(label) || !V.noMarkup(description)) return bad(res, 'Remove HTML from the name or description.');
+  const key = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+  if (key.length < 2) return bad(res, 'Use letters or numbers in the name.');
+  if (!ACC.covers(req.perms, perms)) return bad(res, 'You cannot give a role permissions you do not have yourself.', 403);
+  try { await q('INSERT INTO roles (key, label, description, perms) VALUES ($1,$2,$3,$4)', [key, label, description, perms]); }
+  catch (e) { if (e.code === '23505') return bad(res, 'A role with that name already exists.', 409); throw e; }
+  ACC.clear(); await audit(req, 'role created', key + ': ' + perms.join(', ')); res.json({ ok: true, key });
+}));
+router.put('/roles/:key', wrap(async (req, res) => {
+  const cur = await ACC.role(req.params.key);
+  if (!cur) return bad(res, 'Not found.', 404);
+  if (cur.system) return bad(res, 'Built-in roles cannot be changed. Copy it into a new role instead.', 403);
+  const { label, description, perms } = roleBody(req);
+  if (label.length < 2) return bad(res, 'Give the role a name.');
+  if (!V.noMarkup(label) || !V.noMarkup(description)) return bad(res, 'Remove HTML from the name or description.');
+  if (!ACC.covers(req.perms, perms) || !ACC.covers(req.perms, cur.perms)) return bad(res, 'You cannot give or change permissions you do not have yourself.', 403);
+  await q('UPDATE roles SET label=$2, description=$3, perms=$4 WHERE key=$1', [cur.key, label, description, perms]);
+  ACC.clear(); await audit(req, 'role edited', cur.key + ': ' + perms.join(', ')); res.json({ ok: true });
+}));
+router.delete('/roles/:key', wrap(async (req, res) => {
+  const cur = await ACC.role(req.params.key);
+  if (!cur) return bad(res, 'Not found.', 404);
+  if (cur.system) return bad(res, 'Built-in roles cannot be deleted.', 403);
+  if (!ACC.covers(req.perms, cur.perms)) return bad(res, 'You cannot delete a role with more access than you.', 403);
+  const n = (await q('SELECT count(*)::int AS n FROM users WHERE role = $1', [cur.key])).rows[0].n;
+  if (n) return bad(res, n + ' user(s) still have this role. Move them to another role first.', 409);
+  await q('DELETE FROM roles WHERE key = $1', [cur.key]); ACC.clear(); await audit(req, 'role deleted', cur.key); res.json({ ok: true });
 }));
 
 // ---- Settings and activity (administrators only)
 const SETTING_KEYS = ['notify_email', 'maintenance', 'maintenance_message', 'captcha'];
 const mail = require('./mail');
-router.get('/settings', adminOnly, wrap(async (req, res) => {
+router.get('/settings', wrap(async (req, res) => {
   const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
   res.json({ notify_email: s.notify_email || '', maintenance: s.maintenance === 'true', maintenance_message: s.maintenance_message || '', captcha: s.captcha !== 'false', smtp: mail.configured() });
 }));
-router.put('/settings', adminOnly, wrap(async (req, res) => {
+router.put('/settings', wrap(async (req, res) => {
   const v = { notify_email: clean(req.body.notify_email, 200).trim(), maintenance: req.body.maintenance ? 'true' : 'false', maintenance_message: clean(req.body.maintenance_message, 400), captcha: req.body.captcha === false ? 'false' : 'true' };
   if (v.notify_email && !EMAIL.test(v.notify_email)) return bad(res, 'Enter a valid email address for notifications.');
   for (const k of SETTING_KEYS) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, v[k]]);
   content.invalidate(); await audit(req, 'settings changed');
   res.json({ ok: true });
 }));
-router.post('/settings/test-email', adminOnly, wrap(async (req, res) => {
+router.post('/settings/test-email', wrap(async (req, res) => {
   const to = clean(req.body.to, 200).trim();
   if (!EMAIL.test(to)) return bad(res, 'Enter a valid email address to send the test to.');
   try { await mail.sendTest(to); await audit(req, 'test email sent', to); res.json({ ok: true }); }
@@ -412,11 +479,11 @@ router.post('/settings/test-email', adminOnly, wrap(async (req, res) => {
 
 // ---- Design (administrators only)
 const THEME_KEYS = ['theme_primary', 'theme_accent', 'font_pair', 'custom_css'];
-router.get('/design', adminOnly, wrap(async (req, res) => {
+router.get('/design', wrap(async (req, res) => {
   const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
   res.json({ primary: s.theme_primary || '', accent: s.theme_accent || '', font_pair: s.font_pair || 'modern', custom_css: s.custom_css || '', defaults: { primary: '#1f5a8a', accent: '#c4601f' }, fonts: Object.entries(R.FONT_PAIRS).map(([k, v]) => ({ key: k, label: v.label })) });
 }));
-router.put('/design', adminOnly, wrap(async (req, res) => {
+router.put('/design', wrap(async (req, res) => {
   const primary = String(req.body.primary || '').trim(), accent = String(req.body.accent || '').trim();
   if (primary && !R.HEX.test(primary)) return bad(res, 'The main colour must look like #1f5a8a.');
   if (accent && !R.HEX.test(accent)) return bad(res, 'The accent colour must look like #c4601f.');
@@ -427,7 +494,7 @@ router.put('/design', adminOnly, wrap(async (req, res) => {
   content.invalidate(); await audit(req, 'design changed');
   res.json({ ok: true });
 }));
-router.get('/activity', adminOnly, wrap(async (req, res) => res.json((await q('SELECT id, user_email, action, detail, created_at FROM audit_log ORDER BY id DESC LIMIT 200')).rows)));
+router.get('/activity', wrap(async (req, res) => res.json((await q('SELECT id, user_email, action, detail, created_at FROM audit_log ORDER BY id DESC LIMIT 200')).rows)));
 
 
 // ---- exit and clearance (administrators only)
@@ -479,7 +546,7 @@ router.param('eid', (req, res, next, v) => {
   if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
   q('SELECT 1 FROM exit_case WHERE id = $1', [Number(v)]).then((r) => { if (!r.rows.length) return bad(res, 'Unknown employee.', 404); req.eid = Number(v); next(); }).catch(next);
 });
-router.get('/exit/employees', adminOnly, wrap(async (req, res) => {
+router.get('/exit/employees', wrap(async (req, res) => {
   const cases = (await q('SELECT id, employee_name, employee_id, designation, last_working_day, reg_status, reg_no, id_no, reg->>\'department\' AS department, account_status, registered_via, submitted_at, invite_token, invite_expires, last_portal_login FROM exit_case ORDER BY id DESC')).rows;
   const cnt = async (sql) => { const m = {}; (await q(sql)).rows.forEach((r) => { m[r.emp_id] = Number(r.n); }); return m; };
   const taken = await cnt("SELECT emp_id, count(*) n FROM emp_file WHERE status = 'taken' GROUP BY emp_id");
@@ -489,7 +556,7 @@ router.get('/exit/employees', adminOnly, wrap(async (req, res) => {
   res.json(cases.map((c) => ({ id: c.id, name: c.employee_name, code: c.employee_id, designation: c.designation, department: c.department || '', last_working_day: c.last_working_day || '', status: c.reg_status, registration_no: c.reg_no, id_no: c.id_no, account_status: c.account_status, registered_via: c.registered_via, submitted_at: c.submitted_at || null, last_login: c.last_portal_login || null, invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null,
     file_taken: taken[c.id] || 0, file_ready: rdy[c.id] || 0, file_total: EX.EMPFILE.length - (na[c.id] || 0), clearance_done: clr[c.id] || 0, clearance_total: EX.CLEARANCE.length })));
 }));
-router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
+router.post('/exit/employees', wrap(async (req, res) => {
   const b = req.body || {}, name = clean(b.employee_name, 120).trim(), code = clean(b.employee_id, 40).trim();
   if (!name) return bad(res, 'Enter the employee name.');
   if (code && (await q('SELECT 1 FROM exit_case WHERE lower(employee_id) = lower($1)', [code])).rows.length) return bad(res, 'An employee with that code already exists.');
@@ -501,7 +568,7 @@ router.post('/exit/employees', adminOnly, wrap(async (req, res) => {
   res.json({ id });
 }));
 const dropSessions = (id) => q("DELETE FROM session WHERE (sess::jsonb)->>'empId' = $1", [String(id)]).catch(() => {});
-router.post('/exit/e/:eid/invite', adminOnly, wrap(async (req, res) => {
+router.post('/exit/e/:eid/invite', wrap(async (req, res) => {
   const c = (await q('SELECT reg_status, account_status FROM exit_case WHERE id = $1', [req.eid])).rows[0];
   if (c.reg_status === 'submitted') return bad(res, 'This employee has already registered.');
   const days = Math.min(Math.max(parseInt((req.body || {}).days, 10) || 14, 1), 60);
@@ -510,12 +577,12 @@ router.post('/exit/e/:eid/invite', adminOnly, wrap(async (req, res) => {
   await audit(req, 'registration link created', 'employee ' + req.eid);
   res.json(await exitState(req.eid));
 }));
-router.delete('/exit/e/:eid/invite', adminOnly, wrap(async (req, res) => {
+router.delete('/exit/e/:eid/invite', wrap(async (req, res) => {
   await q("UPDATE exit_case SET invite_token = '', invite_expires = NULL WHERE id = $1", [req.eid]);
   await audit(req, 'registration link revoked', 'employee ' + req.eid);
   res.json(await exitState(req.eid));
 }));
-router.post('/exit/e/:eid/account', adminOnly, wrap(async (req, res) => {
+router.post('/exit/e/:eid/account', wrap(async (req, res) => {
   const act = (req.body || {}).action, c = (await q('SELECT reg_status, account_status FROM exit_case WHERE id = $1', [req.eid])).rows[0];
   let password;
   if (act === 'suspend') {
@@ -534,7 +601,7 @@ router.post('/exit/e/:eid/account', adminOnly, wrap(async (req, res) => {
   await audit(req, 'employee account ' + act, 'employee ' + req.eid);
   res.json({ ...(await exitState(req.eid)), ...(password ? { temp_password: password } : {}) });
 }));
-router.delete('/exit/e/:eid', adminOnly, wrap(async (req, res) => {
+router.delete('/exit/e/:eid', wrap(async (req, res) => {
   await dropSessions(req.eid);
   (await q('SELECT stored_name FROM emp_file WHERE emp_id = $1 AND stored_name <> \'\'', [req.eid])).rows.forEach((r) => fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {}));
   for (const t of ['emp_file', 'exit_docs', 'exit_clearance']) await q('DELETE FROM ' + t + ' WHERE emp_id = $1', [req.eid]);
@@ -542,9 +609,9 @@ router.delete('/exit/e/:eid', adminOnly, wrap(async (req, res) => {
   await audit(req, 'employee removed', String(req.eid));
   res.json({ ok: true });
 }));
-router.get('/exit/e/:eid', adminOnly, wrap(async (req, res) => res.json(await exitState(req.eid))));
+router.get('/exit/e/:eid', wrap(async (req, res) => res.json(await exitState(req.eid))));
 
-router.put('/exit/e/:eid/case', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/case', wrap(async (req, res) => {
   const b = req.body || {};
   await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, notes, updated_at)
     VALUES (${req.eid},$1,$2,$3,$4,$5,$6,$7,$8,now())
@@ -555,7 +622,7 @@ router.put('/exit/e/:eid/case', adminOnly, wrap(async (req, res) => {
 }));
 
 // Registration form: save a draft, or submit (validated) to get a registration number.
-router.put('/exit/e/:eid/registration', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/registration', wrap(async (req, res) => {
   const v = EX.sanitise((req.body || {}).values, clean);
   const submit = !!(req.body || {}).submit;
   const prev = (await q('SELECT reg_status, reg_no, id_no, submitted_at FROM exit_case WHERE id = $1', [req.eid])).rows[0] || {};
@@ -576,7 +643,7 @@ router.put('/exit/e/:eid/registration', adminOnly, wrap(async (req, res) => {
   res.json(await exitState(req.eid));
 }));
 
-router.put('/exit/e/:eid/docs/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/docs/:key', wrap(async (req, res) => {
   const def = EX.DOCS.find((d) => d.key === req.params.key);
   if (!def) return bad(res, 'Unknown document.', 404);
   const b = req.body || {};
@@ -589,7 +656,7 @@ router.put('/exit/e/:eid/docs/:key', adminOnly, wrap(async (req, res) => {
   await audit(req, 'exit document updated', def.title + ' → ' + b.status);
   res.json({ ok: true });
 }));
-router.put('/exit/e/:eid/clearance/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/clearance/:key', wrap(async (req, res) => {
   const def = EX.CLEARANCE.find((d) => d.key === req.params.key);
   if (!def) return bad(res, 'Unknown clearance item.', 404);
   const b = req.body || {};
@@ -611,7 +678,7 @@ const empUpload = multer({
   fileFilter: (req, f, cb) => (EMP_TYPES[f.mimetype] ? cb(null, true) : cb(new Error('Attach a PDF, PNG, JPG or Word (.docx) file.'))),
 });
 const empItem = (key) => EX.EMPFILE.find((d) => d.key === key);
-router.put('/exit/e/:eid/file/:key', adminOnly, wrap(async (req, res) => {
+router.put('/exit/e/:eid/file/:key', wrap(async (req, res) => {
   const def = empItem(req.params.key);
   if (!def) return bad(res, 'Unknown document.', 404);
   const b = req.body || {};
@@ -627,7 +694,7 @@ router.put('/exit/e/:eid/file/:key', adminOnly, wrap(async (req, res) => {
   await audit(req, 'employee file updated', def.title + ' → ' + b.status);
   res.json({ ok: true, ready_on: ready || '', taken_on: taken || '' });
 }));
-router.post('/exit/e/:eid/file/:key/attachment', adminOnly, (req, res, next) => { if (!empItem(req.params.key)) return bad(res, 'Unknown document.', 404); next(); },
+router.post('/exit/e/:eid/file/:key/attachment', (req, res, next) => { if (!empItem(req.params.key)) return bad(res, 'Unknown document.', 404); next(); },
   (req, res, next) => empUpload.single('file')(req, res, (e) => (e ? bad(res, e.code === 'LIMIT_FILE_SIZE' ? 'The file is larger than 5 MB.' : e.message) : next())),
   wrap(async (req, res) => {
     if (!req.file) return bad(res, 'Choose a file to attach.');
@@ -643,13 +710,13 @@ router.post('/exit/e/:eid/file/:key/attachment', adminOnly, (req, res, next) => 
     await audit(req, 'employee file attached', def.title);
     res.json(await exitState(req.eid));
   }));
-router.get('/exit/e/:eid/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+router.get('/exit/e/:eid/file/:key/attachment', wrap(async (req, res) => {
   const r = (await q('SELECT file_name, stored_name, mime FROM emp_file WHERE item_key = $1 AND emp_id = $2', [req.params.key, req.eid])).rows[0];
   if (!r || !r.stored_name) return bad(res, 'Nothing is attached.', 404);
   res.set({ 'Content-Type': r.mime, 'Content-Disposition': 'inline; filename="' + r.file_name.replace(/"/g, '') + '"', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(path.join(EMP_DIR, path.basename(r.stored_name)));
 }));
-router.delete('/exit/e/:eid/file/:key/attachment', adminOnly, wrap(async (req, res) => {
+router.delete('/exit/e/:eid/file/:key/attachment', wrap(async (req, res) => {
   const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
   const r = (await q('SELECT stored_name FROM emp_file WHERE item_key = $1 AND emp_id = $2', [def.key, req.eid])).rows[0];
   if (r && r.stored_name) fs.unlink(path.join(EMP_DIR, path.basename(r.stored_name)), () => {});
@@ -658,7 +725,7 @@ router.delete('/exit/e/:eid/file/:key/attachment', adminOnly, wrap(async (req, r
   res.json(await exitState(req.eid));
 }));
 const MAIL = require('./mail');
-router.post('/exit/e/:eid/file/:key/send', adminOnly, wrap(async (req, res) => {
+router.post('/exit/e/:eid/file/:key/send', wrap(async (req, res) => {
   const def = empItem(req.params.key); if (!def) return bad(res, 'Unknown document.', 404);
   const to = clean((req.body || {}).to, 200).trim();
   if (!EMAIL.test(to)) return bad(res, 'Enter a valid email address.');

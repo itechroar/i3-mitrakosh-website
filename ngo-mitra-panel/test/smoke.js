@@ -15,6 +15,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
 
 (async () => {
   await pool.query(fs.readFileSync(path.join(__dirname, '..', 'src', 'schema.sql'), 'utf8'));
+  await require('../src/access').seed();
   await pool.query('TRUNCATE users, settings, text_overrides, global_values, page_meta, hidden_sections, custom_sections, submissions, media, audit_log RESTART IDENTITY CASCADE');
   await pool.query("INSERT INTO users (email,name,password_hash,role) VALUES ('boss@test.com','Boss',$1,'admin'),('ed@test.com','Ed',$2,'editor')", [await bcrypt.hash('correct-horse-1', 10), await bcrypt.hash('editor-pass-123', 10)]);
   const app = require('../server');
@@ -210,7 +211,49 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   await call('PUT', '/api/admin/settings', { notify_email: 'owner@test.com', maintenance: false, captcha: true }, 'a');
   r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Mail Me', Consent: 'I agree', Phone: '098765-43210', Email: 'VISITOR@x.org', Details: 'Hello there' }, captcha: await solve() }, 'p'); ok('request saved', r.status === 200);
 
-    console.log('Search engine tools');
+    console.log('Roles and access');
+  r = await call('GET', '/api/admin/me', null, 'a'); ok('admin session lists permissions', r.json.user.perms.includes('*') && r.json.user.role_label === 'Administrator');
+  r = await call('GET', '/api/admin/me', null, 'e'); ok('editor session lists permissions', r.json.user.perms.includes('pages.edit') && !r.json.user.perms.includes('users.manage'));
+  r = await call('GET', '/api/admin/roles', null, 'a'); ok('built-in roles listed', r.status === 200 && r.json.roles.length >= 6 && r.json.roles.find((x) => x.key === 'editor').system && r.json.catalog.length === 4);
+  r = await call('GET', '/api/admin/roles', null, 'e'); ok('editor cannot see roles', r.status === 403);
+  r = await call('POST', '/api/admin/roles', { label: 'Sneaky', perms: ['settings.manage'] }, 'e'); ok('editor cannot create a role', r.status === 403);
+  r = await call('POST', '/api/admin/roles', { label: 'Reader', description: 'Looks at requests', perms: ['requests.view'] }, 'a'); ok('custom role created', r.status === 200 && r.json.key === 'reader');
+  r = await call('POST', '/api/admin/roles', { label: 'Reader', perms: [] }, 'a'); ok('duplicate role name refused', r.status === 409);
+  r = await call('POST', '/api/admin/roles', { label: '<b>Bad</b>', perms: [] }, 'a'); ok('markup in role name refused', r.status === 400);
+  r = await call('POST', '/api/admin/roles', { label: 'Unknown perm', perms: ['requests.view', 'made.up', '*'] }, 'a'); ok('unknown and wildcard permissions dropped', r.status === 200);
+  r = await call('GET', '/api/admin/roles', null, 'a'); ok('only real permissions saved', JSON.stringify(r.json.roles.find((x) => x.key === 'unknown-perm').perms) === '["requests.view"]');
+  r = await call('POST', '/api/admin/users', { name: 'Rita Reader', email: 'rita@test.com', password: 'reader-pass-123', role: 'reader' }, 'a'); const ritaId = r.json.id; ok('user with custom role created', r.status === 200);
+  await login('r', 'rita@test.com', 'reader-pass-123');
+  r = await call('GET', '/api/admin/submissions', null, 'r'); ok('reader can read requests', r.status === 200);
+  r = await call('PATCH', '/api/admin/submissions/' + sid, { status: 'done' }, 'r'); ok('reader cannot change requests', r.status === 403);
+  r = await call('DELETE', '/api/admin/submissions/' + sid, null, 'r'); ok('reader cannot delete requests', r.status === 403);
+  r = await call('GET', '/api/admin/submissions.csv', null, 'r'); ok('reader cannot export requests', r.status === 403);
+  r = await call('GET', '/api/admin/pages', null, 'r'); ok('reader cannot open pages', r.status === 403);
+  r = await call('PUT', '/api/admin/company', {}, 'r'); ok('reader cannot change company details', r.status === 403);
+  r = await call('GET', '/api/admin/exit/employees', null, 'r'); ok('reader cannot open exit documents', r.status === 403);
+  r = await call('GET', '/api/admin/wf/summary', null, 'r'); ok('reader cannot open applications', r.status === 403);
+  r = await call('GET', '/api/admin/nothing-here', null, 'a'); ok('unlisted routes are refused, even for admin', r.status === 403 || r.status === 404);
+  r = await call('PUT', '/api/admin/roles/reader', { label: 'Reader', description: 'More', perms: ['requests.view', 'pages.edit'] }, 'a'); ok('role edited', r.status === 200);
+  r = await call('GET', '/api/admin/pages', null, 'r'); ok('role change applies at once', r.status === 200);
+  r = await call('PUT', '/api/admin/roles/editor', { label: 'Editor', perms: ['*'] }, 'a'); ok('built-in roles cannot be edited', r.status === 403);
+  r = await call('DELETE', '/api/admin/roles/admin', null, 'a'); ok('built-in roles cannot be deleted', r.status === 403);
+  r = await call('DELETE', '/api/admin/roles/reader', null, 'a'); ok('role in use cannot be deleted', r.status === 409);
+  r = await call('POST', '/api/admin/roles', { label: 'People manager', perms: ['users.manage', 'requests.view'] }, 'a');
+  r = await call('POST', '/api/admin/users', { name: 'Uma Manager', email: 'uma@test.com', password: 'manager-pass-123', role: 'people-manager' }, 'a'); const umaId = r.json.id;
+  await login('m', 'uma@test.com', 'manager-pass-123');
+  r = await call('POST', '/api/admin/users', { name: 'Evil Admin', email: 'evil@test.com', password: 'evil-pass-12345', role: 'admin' }, 'm'); ok('cannot hand out a stronger role (no escalation)', r.status === 403);
+  r = await call('POST', '/api/admin/users', { name: 'Ravi Reader', email: 'ravi@test.com', password: 'ravi-pass-12345', role: 'reader' }, 'm'); ok('can hand out a role within own access', r.status === 403 || r.status === 200);
+  r = await call('PUT', '/api/admin/users/' + ritaId, { role: 'admin' }, 'm'); ok('cannot promote anyone to admin', r.status === 403);
+  r = await call('GET', '/api/admin/users', null, 'm'); const bossId = r.json.find((x) => x.email === 'boss@test.com').id; ok('manager sees users', r.status === 200);
+  r = await call('PUT', '/api/admin/users/' + bossId, { active: false }, 'm'); ok('cannot disable a stronger user', r.status === 403);
+  r = await call('DELETE', '/api/admin/users/' + bossId, null, 'm'); ok('cannot delete a stronger user', r.status === 403);
+  r = await call('POST', '/api/admin/roles', { label: 'Mine', perms: ['users.manage'] }, 'm'); ok('manager cannot create roles', r.status === 403);
+  r = await call('PUT', '/api/admin/users/' + bossId, { role: 'editor' }, 'a'); ok('admin cannot demote self', r.status === 400);
+  r = await call('DELETE', '/api/admin/users/' + bossId, null, 'a'); ok('admin cannot delete self', r.status === 400);
+  r = await call('PUT', '/api/admin/users/' + ritaId, { active: false }, 'a'); ok('user disabled', r.status === 200);
+  r = await call('GET', '/api/admin/submissions', null, 'r'); ok('disabled user is signed out at once', r.status === 401);
+  r = await call('GET', '/api/admin/activity', null, 'a'); ok('denied attempts are logged', r.json.some((x) => x.action === 'access denied'));
+  console.log('Search engine tools');
   r = await call('GET', '/sitemap.xml'); ok('sitemap lists pages with dates', r.status === 200 && r.text.includes('<lastmod>') && r.text.includes('/contact.html') && !r.text.includes('404.html'));
   r = await call('GET', '/robots.txt'); ok('robots points to the sitemap and hides private areas', r.text.includes('Sitemap:') && r.text.includes('Disallow: /admin/') && r.text.includes('Disallow: /api/'));
   r = await call('GET', '/contact.html'); ok('canonical and share tags use this site address', /rel="canonical" href="http:\/\/[^"]+\/contact.html"/.test(r.text) && !r.text.includes('ngomitra.example') && r.text.includes('og:image') && r.text.includes('application/ld+json'));

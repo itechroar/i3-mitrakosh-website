@@ -47,3 +47,7 @@ Run one the same way as `admin-panel/` (see the README inside): `npm install`, s
 ## Legal compliance and security (December 2026)
 
 See `docs/COMPLIANCE-AUDIT.md` for the gap register. Every site now has a privacy policy, terms, refund and cancellation policy, cookie policy, a consent banner, consent tick-boxes on forms, self-hosted fonts and no third-party trackers. Email, Indian mobile and name checks run in the browser and again on the server. The admin API refuses cross-site requests and markup in form text. The legal text is a draft with sample details: fill in real details and have a lawyer review it before go-live.
+
+## Roles and access
+
+The admin panel uses role-based access control: built-in and custom roles, checked on the server for every request. See `docs/RBAC.md`.
