@@ -127,6 +127,31 @@ router.get('/pages', wrap(async (req, res) => {
   const extra = (await q('SELECT slug, title, published FROM custom_pages ORDER BY created_at')).rows.map((r) => ({ file: r.slug + '.html', title: r.title, custom: true, published: r.published }));
   res.json(own.concat(extra));
 }));
+// ---- SEO check: what a search engine sees on each page, with plain fixes
+const cheerio = require('cheerio');
+router.get('/seo', wrap(async (req, res) => {
+  const content = require('./content');
+  const { files, custom } = await content.pageList();
+  const names = files.concat(custom.map((p) => p.slug + '.html'));
+  const out = [];
+  for (const f of names) {
+    let html; try { html = await content.page(f); } catch (e) { continue; }
+    const $ = cheerio.load(html);
+    const title = $('title').first().text().trim(), desc = ($('meta[name="description"]').attr('content') || '').trim();
+    const h1 = $('h1').length, noAlt = $('img').filter((i, el) => !$(el).attr('alt') && $(el).attr('alt') !== '').length;
+    const words = $('main, #site').first().text().replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).length;
+    const issues = [];
+    if (title.length < 20 || title.length > 65) issues.push({ level: 'fix', text: 'Title is ' + title.length + ' characters. Aim for 20 to 65.' });
+    if (desc.length < 70 || desc.length > 165) issues.push({ level: 'fix', text: 'Description is ' + desc.length + ' characters. Aim for 70 to 165.' });
+    if (h1 !== 1) issues.push({ level: 'fix', text: h1 + ' main headings (h1). A page needs exactly one.' });
+    if (noAlt) issues.push({ level: 'fix', text: noAlt + ' image(s) have no alt text. Describe each one.' });
+    if (words < 150) issues.push({ level: 'tip', text: 'Only ' + words + ' words. Pages with more helpful text tend to rank better.' });
+    if (!$('link[rel="canonical"]').length) issues.push({ level: 'tip', text: 'No canonical address is set.' });
+    if (!$('script[type="application/ld+json"]').length) issues.push({ level: 'tip', text: 'No structured data (JSON-LD) on this page.' });
+    out.push({ file: f, title, description: desc, words, issues, ok: !issues.some((i) => i.level === 'fix') });
+  }
+  res.json({ pages: out, sitemap: '/sitemap.xml', robots: '/robots.txt', passed: out.filter((p) => p.ok).length, total: out.length });
+}));
 router.get('/pages/:file', wrap(async (req, res) => {
   const fileName = String(req.params.file);
   if (!R.isPage(fileName)) {

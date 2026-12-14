@@ -36,3 +36,6 @@ Principal, Sample School =>
 Owner, Sample Trading Company => 
 Manager, Sample Services Firm => 
 Preview with sample contact, team and company data => 
+Sample Developer => 
+https://developer.example => 
+https://www.i3mitrakosh.example => 

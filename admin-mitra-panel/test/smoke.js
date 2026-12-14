@@ -210,7 +210,13 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   await call('PUT', '/api/admin/settings', { notify_email: 'owner@test.com', maintenance: false, captcha: true }, 'a');
   r = await call('POST', '/api/submit', { kind: 'quote', fields: { Name: 'Mail Me', Consent: 'I agree', Phone: '098765-43210', Email: 'VISITOR@x.org', Details: 'Hello there' }, captcha: await solve() }, 'p'); ok('request saved', r.status === 200);
 
-  console.log('Privacy requests');
+    console.log('Search engine tools');
+  r = await call('GET', '/sitemap.xml'); ok('sitemap lists pages with dates', r.status === 200 && r.text.includes('<lastmod>') && r.text.includes('/contact.html') && !r.text.includes('404.html'));
+  r = await call('GET', '/robots.txt'); ok('robots points to the sitemap and hides private areas', r.text.includes('Sitemap:') && r.text.includes('Disallow: /admin/') && r.text.includes('Disallow: /api/'));
+  r = await call('GET', '/contact.html'); ok('canonical and share tags use this site address', /rel="canonical" href="http:\/\/[^"]+\/contact.html"/.test(r.text) && !r.text.includes('adminmitra.example') && r.text.includes('og:image') && r.text.includes('application/ld+json'));
+  r = await call('GET', '/api/admin/seo', null, 'a'); ok('seo check lists every page', r.status === 200 && r.json.total >= 10 && Array.isArray(r.json.pages[0].issues));
+  r = await call('GET', '/admin/'); ok('private areas are marked noindex', String(r.headers.get('x-robots-tag') || '').includes('noindex'));
+console.log('Privacy requests');
   r = await call('GET', '/api/admin/privacy/export?email=visitor@x.org', null, 'a'); ok('export personal data by email', r.status === 200 && r.json.records.length === 1);
   r = await call('GET', '/api/admin/privacy/export?email=nope', null, 'a'); ok('export needs a real email', r.status === 400);
   r = await call('POST', '/api/admin/privacy/purge', {}, 'a'); ok('retention purge runs', r.status === 200 && typeof r.json.enquiries === 'number');

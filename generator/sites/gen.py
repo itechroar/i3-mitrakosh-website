@@ -147,7 +147,7 @@ def page(S_, slug, title, desc, body, hero_html=None):
 <div><a class="brand" href="index.html">{S_['logo']}<span>{S_['name']}<small>{S_['tag']}</small></span></a><p>{S_['foot_text']}</p></div>
 <div><h4>Explore</h4><nav aria-label="Company">{foot_nav}</nav></div><div><h4>Legal</h4>{foot_more}</div>
 <div><h4>Contact</h4><p class="fi">{icon("pin", 18)}<span>{S_['address']}</span></p><a class="fi" href="tel:{S_['phone'].replace(' ', '')}">{icon("phone", 18)}<span>{S_['phone']}</span></a><a class="fi" href="mailto:{S_['email']}">{icon("mail", 18)}<span>{S_['email']}</span></a></div></div>
-<div class="fine"><span>© <span id="yr">2026</span> {S_['legal']}. All names, figures and contact details on this site are sample content.</span><span><a href="#" data-cookie-settings>Cookie settings</a> &nbsp;·&nbsp; Made with care in India</span></div></div></footer>
+<div class="fine"><span>© <span id="yr">2026</span> {S_['legal']}. All names, figures and contact details on this site are sample content.</span><span><a href="#" data-cookie-settings>Cookie settings</a> &nbsp;·&nbsp; Design and development by <a href="https://developer.example" target="_blank" rel="noopener">Sample Developer</a></span></div></div></footer>
 <a class="totop" href="#site" aria-label="Back to top">{icon("arrow", 22)}</a><script src="aos.js"></script><script src="validate.js"></script><script src="compliance.js" data-company="{S_['legal']}" data-email="{S_['email']}" data-privacy="privacy.html" data-cookies="cookie-policy.html" data-categories=""></script><script src="site.js"></script></body></html>'''
 
 def pagehero(S_, crumb, title, lead, art):
@@ -224,4 +224,17 @@ def write_site(S_, pages, outdir):
     open(os.path.join(outdir, 'fonts.css'), 'w').write(open(os.path.join(outdir, 'fonts', 'fonts.css')).read().replace('url(', 'url(fonts/'))
     for slug, (title, desc, body) in pages.items():
         open(os.path.join(outdir, slug), 'w').write(page(S_, slug, title, desc, body))
-    open(os.path.join(outdir, 'robots.txt'), 'w').write('User-agent: *\nAllow: /\n')
+    def sitemap_html(groups):
+        secs = ''.join(f'<section class="legal" id="{re.sub(chr(91)+"^a-z0-9"+chr(93)+"+", "-", h.lower()).strip("-")}"><div class="wrap"><h2>{h}</h2><div class="lbody"><ul>' + ''.join(f'<li><a href="{n}">{t}</a></li>' for t, n in items) + '</ul></div></div></section>' for h, items in groups)
+        return page(S_, 'sitemap.html', 'Sitemap and page index', f"Every page on the {S_['name']} website in one list, grouped by topic, so you can find what you need quickly.", pagehero(S_, 'Sitemap', 'Sitemap', 'Every page on this website, in one list.', '') + secs)
+    import seo
+    fam = S_['font_families']; pre = []
+    for fm in fam[:2]:
+        fn = fm.lower().replace(' ', '-') + '-latin-wght-normal.woff2'
+        if os.path.exists(os.path.join(outdir, 'fonts', fn)): pre.append(fn)
+    v = S_['vars']
+    rep = seo.apply(outdir, dict(base='https://www.' + S_['domain'], name=S_['name'], legal=S_['legal'], email=S_['email'], phone=S_['phone'], address=S_['address'],
+        developer='Sample Developer', dev_url='https://developer.example', pri=v['pri'], acc=v['acc'], font_head=v['fd'], font_body=v['fb'], font_weight=v['fw'],
+        og_line=S_['tag'], preload=pre), sitemap_html)
+    for n, r in rep:
+        if r: print('SEO', S_['name'], n, '; '.join(r))

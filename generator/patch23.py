@@ -45,7 +45,7 @@ make('cookie-policy.html', 'cookies', 'Cookie policy', 'The cookies and browser 
 
 FOOT_OLD = '<a href="privacy.html" style="color:#dbe6ee;padding:7px 0">Privacy policy</a><a href="terms.html" style="color:#dbe6ee;padding:7px 0">Terms of use</a>'
 L = lambda h, t: f'<a href="{h}" style="color:#dbe6ee;padding:7px 0">{t}</a>'
-FOOT_NEW = L('privacy.html', 'Privacy policy') + L('terms.html', 'Terms and conditions') + L('refund-cancellation.html', 'Refund and cancellation') + L('cookie-policy.html', 'Cookie policy') + L('privacy.html#grievance-officer', 'Grievance officer') + '<a href="#" data-cookie-settings style="color:#dbe6ee;padding:7px 0">Cookie settings</a>'
+FOOT_NEW = L('privacy.html', 'Privacy policy') + L('terms.html', 'Terms and conditions') + L('refund-cancellation.html', 'Refund and cancellation') + L('cookie-policy.html', 'Cookie policy') + L('privacy.html#grievance-officer', 'Grievance officer') + L('sitemap.html', 'Sitemap') + '<a href="#" data-cookie-settings style="color:#dbe6ee;padding:7px 0">Cookie settings</a>'
 FONT_RE = re.compile(r'<link rel="stylesheet" href="https://fonts\.googleapis\.com/[^>]*>')
 EMBED = '<div data-embed-src="https://maps.google.com/maps?q=123+Sample+Street,+India&amp;output=embed" data-embed-title="Office location map" data-embed-label="Google Maps" style="width:100%;max-width:720px;min-height:360px"></div>'
 SCRIPTS = '<script src="validate.js"></script><script src="compliance.js" data-company="' + COMPANY + '" data-email="info@example.com" data-privacy="privacy.html" data-cookies="cookie-policy.html" data-categories="embeds"></script>'
@@ -54,6 +54,7 @@ for f in glob.glob('web/*.html'):
     t = FONT_RE.sub('<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="compliance.css">', t)
     if 'compliance.css' not in t: t = t.replace('</head>', '<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="compliance.css"></head>', 1)
     t = t.replace(FOOT_OLD, FOOT_NEW)
+    t = t.replace('<p>Preview with sample contact, team and company data</p>', '<p>Design and development by <a href="https://developer.example" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Sample Developer</a></p>')
     t = re.sub(r'<iframe title="Office location map"[^>]*></iframe>', EMBED, t)
     if 'compliance.js' not in t: t = t.replace('</body>', SCRIPTS + '</body>', 1)
     open(f, 'w', encoding='utf-8').write(t)

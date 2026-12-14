@@ -1,7 +1,7 @@
 # Compliance and security audit: I3 Mitrakosh, Admin Mitra, NGO Mitra
 
 Scope: the three public websites and the three admin panels (CMS, employee portal, staff portal, verify page).
-Prepared as a working audit by an AI assistant, **not legal advice**. All legal text is a draft with sample details. Have a qualified Indian lawyer review it before go-live.
+Prepared as a working audit, **not legal advice**. All legal text is a draft with sample details. Have a qualified Indian lawyer review it before go-live.
 
 ## 1. Where the law stands (13 December 2026)
 

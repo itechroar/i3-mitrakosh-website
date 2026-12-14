@@ -1,2 +1,9 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
+Disallow: /portal/
+Disallow: /staff/
+Disallow: /verify/
+Disallow: /api/
+
+Sitemap: https://www.ngomitra.example/sitemap.xml

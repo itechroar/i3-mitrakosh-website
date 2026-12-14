@@ -1,0 +1,9 @@
+/* TEAM */
+Design and development: Sample Developer
+Site: https://developer.example
+
+/* SITE */
+Last update: 2026-12-14
+Language: English (India)
+Standards: HTML5, CSS3, WCAG 2.1 AA aims, DPDP Act 2023 notices
+Fonts: self-hosted, SIL Open Font License

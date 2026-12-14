@@ -1,5 +1,6 @@
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const session = require('express-session');
@@ -21,6 +22,7 @@ if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'same-origin' }, referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, hsts: prod ? { maxAge: 31536000, includeSubDomains: true, preload: false } : false }));
 const SEC = require('./src/security');
 app.use((req, res, next) => { res.set('Permissions-Policy', SEC.PERMISSIONS); next(); });
+app.use(['/admin', '/portal', '/staff', '/verify', '/api'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); });
 app.use('/api', SEC.apiLimit, SEC.sameSite, SEC.jsonOnly);
 
 const csp = (extra) => (req, res, next) => { res.set('Content-Security-Policy', extra); next(); };
@@ -68,6 +70,22 @@ app.use('/fonts', express.static(path.join(R.SITE, 'fonts'), { index: false, max
 // Uploaded images
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), { index: false, dotfiles: 'deny', maxAge: '7d', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 
+
+// ---- Search engine helpers: real domain in canonical/share tags, noindex for private areas
+const SEO_PLACEHOLDER = 'https://www.ngomitra.example';
+const baseUrl = (req) => (process.env.SITE_URL || (req.protocol + '://' + req.get('host'))).replace(/\/+$/, '');
+const attr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+function seoFix(html, req, name) {
+  const base = baseUrl(req);
+  let h = html.split(SEO_PLACEHOLDER).join(base);
+  const title = (h.match(/<title>([\s\S]*?)<\/title>/i) || [])[1];
+  const desc = (h.match(/<meta name="description" content="([^"]*)"/i) || [])[1];
+  if (title) h = h.replace(/(<meta property="og:title" content=")[^"]*"/i, '$1' + attr(title.trim()) + '"').replace(/(<meta name="twitter:title" content=")[^"]*"/i, '$1' + attr(title.trim()) + '"');
+  if (desc) h = h.replace(/(<meta property="og:description" content=")[^"]*"/i, '$1' + desc + '"').replace(/(<meta name="twitter:description" content=")[^"]*"/i, '$1' + desc + '"');
+  if (!/rel="canonical"/i.test(h) && name !== '404.html') h = h.replace('</head>', '<link rel="canonical" href="' + attr(base + (name === 'index.html' ? '/' : '/' + name)) + '"></head>');
+  return h;
+}
+
 // Public site
 app.use(async (req, res, next) => {
   try { const s = await content.settings(); if (s.maintenance === 'true') { res.status(503).set('Retry-After', '3600').type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Back soon</title><body style="font-family:Inter,system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 24px;color:#14201f"><h1>We will be back soon</h1><p style="color:#4d5b5a">${R.esc(s.maintenance_message || 'The website is being updated.')}</p></body>`); return; } } catch (e) { return next(e); }
@@ -76,18 +94,19 @@ app.use(async (req, res, next) => {
 app.get(['/', '/:name'], async (req, res, next) => {
   const name = req.params.name || 'index.html';
   if (!(await content.pageExists(name))) return next();
-  res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(await content.page(name));
+  res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(seoFix(await content.page(name), req, name));
 });
-app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nDisallow: /staff/\nDisallow: /verify/\nSitemap: ${req.protocol}://${req.get('host')}/sitemap.xml\n`));
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nDisallow: /staff/\nDisallow: /verify/\nDisallow: /api/\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
 app.get('/sitemap.xml', async (req, res) => {
   const { files, custom } = await content.pageList();
-  const base = `${req.protocol}://${req.get('host')}`;
-  const urls = files.map((f) => (f === 'index.html' ? '/' : '/' + f)).concat(custom.map((p) => '/' + p.slug + '.html'));
-  res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.map((u) => `<url><loc>${R.esc(base + u)}</loc></url>`).join('') + '</urlset>');
+  const base = baseUrl(req);
+  const mod = (f) => { try { return fs.statSync(path.join(R.SITE, f)).mtime.toISOString().slice(0, 10); } catch (e) { return new Date().toISOString().slice(0, 10); } };
+  const rows = files.map((f) => [f === 'index.html' ? '/' : '/' + f, mod(f)]).concat(custom.map((p) => ['/' + p.slug + '.html', new Date(p.updated_at || Date.now()).toISOString().slice(0, 10)]));
+  res.type('application/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows.map(([u, d]) => `  <url><loc>${R.esc(base + u)}</loc><lastmod>${d}</lastmod></url>`).join('\n') + '\n</urlset>\n');
 });
 app.use(express.static(R.SITE, { index: false, extensions: false, maxAge: '1h', setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff') }));
 app.use(async (req, res, next) => {
-  try { res.status(404).set('Content-Security-Policy', SITE_CSP).type('html').send(await content.page('404.html')); } catch (e) { next(e); }
+  try { res.status(404).set('Content-Security-Policy', SITE_CSP).set('X-Robots-Tag', 'noindex').type('html').send(seoFix(await content.page('404.html'), req, '404.html')); } catch (e) { next(e); }
 });
 app.use((err, req, res, next) => {
   if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request.' });
