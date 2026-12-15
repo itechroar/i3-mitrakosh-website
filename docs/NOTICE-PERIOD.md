@@ -11,3 +11,9 @@
 - Employees without any last working day are not locked.
 
 Needs the *exit.manage* permission (HR manager and Administrator). All changes are written to the activity log.
+
+## Extending the last working day
+- Notice events (issued, withdrawn, access changed) appear in the admin bell and in the HR department panel bell.
+- HR opens Notice periods in the department panel and sends a request with a new date and a reason. The admin gets a bell alert and approves or rejects it on the employee's exit page (rejecting needs a note).
+- Approving moves the last working day, clears any access override and notifies the employee and HR. The admin can also extend directly.
+- The bell refreshes about every 20 seconds, so changes show without reloading.

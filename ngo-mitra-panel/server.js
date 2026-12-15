@@ -22,7 +22,7 @@ if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false, crossOriginResourcePolicy: { policy: 'same-origin' }, referrerPolicy: { policy: 'strict-origin-when-cross-origin' }, hsts: prod ? { maxAge: 31536000, includeSubDomains: true, preload: false } : false }));
 const SEC = require('./src/security');
 app.use((req, res, next) => { res.set('Permissions-Policy', SEC.PERMISSIONS); next(); });
-app.use(['/admin', '/portal', '/staff', '/verify', '/api'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); });
+app.use(['/admin', '/portal', '/staff', '/verify', '/offer', '/api'], (req, res, next) => { res.set('X-Robots-Tag', 'noindex, nofollow, noarchive'); next(); });
 app.use('/api', SEC.apiLimit, SEC.sameSite, SEC.jsonOnly);
 
 const csp = (extra) => (req, res, next) => { res.set('Content-Security-Policy', extra); next(); };
@@ -58,6 +58,9 @@ const staffSession = session({
 app.get(/^\/staff$/, (req, res) => res.redirect('/staff/'));
 const verifyLimit = require('express-rate-limit')({ windowMs: 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many checks. Try again in a minute.' } });
 app.get('/api/verify/:code', verifyLimit, (req, res, next) => { res.set({ 'Cache-Control': 'no-store' }); require('./src/workflow').verify(req.params.code).then((r) => res.json(r)).catch(next); });
+app.use('/api/offer', express.json({ limit: '20kb' }), SEC.cleanBody, require('./src/offers').publicRouter);
+app.get(/^\/offer$/, (req, res) => res.redirect('/offer/'));
+app.use('/offer', csp(ADMIN_CSP), express.static(path.join(__dirname, 'offer'), { index: 'index.html' }));
 app.get(/^\/verify$/, (req, res) => res.redirect('/verify/'));
 app.use('/verify', csp(ADMIN_CSP), express.static(path.join(__dirname, 'verify'), { index: 'index.html' }));
 app.use('/staff', csp(ADMIN_CSP), (req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }); next(); }, express.static(path.join(__dirname, 'staff'), { index: 'index.html' }));
@@ -96,7 +99,7 @@ app.get(['/', '/:name'], async (req, res, next) => {
   if (!(await content.pageExists(name))) return next();
   res.set('Content-Security-Policy', SITE_CSP).set('Cache-Control', 'no-cache').type('html').send(seoFix(await content.page(name), req, name));
 });
-app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nDisallow: /staff/\nDisallow: /verify/\nDisallow: /api/\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
+app.get('/robots.txt', (req, res) => res.type('text').send(`User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /portal/\nDisallow: /staff/\nDisallow: /verify/\nDisallow: /offer/\nDisallow: /api/\n\nSitemap: ${baseUrl(req)}/sitemap.xml\n`));
 app.get('/sitemap.xml', async (req, res) => {
   const { files, custom } = await content.pageList();
   const base = baseUrl(req);

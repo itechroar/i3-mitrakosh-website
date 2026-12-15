@@ -20,7 +20,7 @@
     btn.addEventListener('click', function () { var open = panel.hidden; panel.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) refresh(); });
     document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') panel.hidden = true; });
-    refresh(); timer = setInterval(function () { if (!document.hidden && document.body.contains(wrap)) refresh(); else if (!document.body.contains(wrap)) clearInterval(timer); }, 45000);
+    refresh(); timer = setInterval(function () { if (!document.hidden && document.body.contains(wrap)) refresh(); else if (!document.body.contains(wrap)) clearInterval(timer); }, 20000);
     return wrap;
   }
   window.I3Bell = { mount: mount };

@@ -406,7 +406,7 @@ console.log('Privacy requests');
   ok('dashboard hides admin-only fields', !JSON.stringify(r.json).includes('pw_hash') && !JSON.stringify(r.json).includes('invite'));
   for (const m of ['PUT', 'POST', 'DELETE', 'PATCH']) { const x = await call(m, '/api/portal/me', {}, 'emp'); ok('no ' + m + ' on the dashboard', x.status === 404 || x.status === 401 || x.status === 405); }
   // ---- ID cards
-  r = await call('GET', '/api/admin/idcards', null, 'a'); ok('admin lists ID cards and templates', r.status === 200 && r.json.templates.length === 4 && r.json.waiting.some((x) => x.id_no === sub.id_no && x.ready));
+  r = await call('GET', '/api/admin/idcards', null, 'a'); ok('admin lists ID cards and templates', r.status === 200 && r.json.templates.length === 8 && r.json.waiting.some((x) => x.id_no === sub.id_no && x.ready));
   r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('employee has no card yet', r.status === 200 && r.json.state === 'none' && r.json.uploads.photo && !r.json.card);
   r = await call('GET', '/api/admin/idcards', null, 'e'); ok('editor cannot open ID cards', r.status === 403);
   r = await call('POST', '/api/admin/idcards/generate', { emp_id: e3, template: 'executive' }, 'e'); ok('editor cannot generate a card', r.status === 403);
@@ -458,6 +458,20 @@ console.log('Privacy requests');
   r = await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, maintenance_message: '', captcha: true, portal_grace_days: 3 }, 'a'); ok('grace days saved', r.status === 200);
   r = await call('GET', '/api/admin/settings', null, 'a'); ok('grace days read back', r.json.portal_grace_days === 3);
   await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, maintenance_message: '', captcha: true, portal_grace_days: 0 }, 'a');
+
+  // ---- HR extension requests and notifications
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 30, start_date: new Date().toISOString().slice(0, 10) }, 'a'); const lwd0 = r.json.access.last_working_day;
+  r = await call('GET', '/api/admin/wf/notifications', null, 'a'); ok('admin bell shows the notice period', r.status === 200 && r.json.items.some((n) => /Notice period/.test(n.title)));
+  const ext = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  r = await call('GET', '/api/admin/exit/notice-requests', null, 'e'); ok('editor cannot see extension requests', r.status === 403);
+  r = await call('GET', '/api/admin/exit/notice-requests', null, 'a'); ok('admin lists extension requests', r.status === 200 && Array.isArray(r.json));
+  await pool.query("INSERT INTO notice_requests (emp_id, requested_by, old_date, new_date, reason) VALUES ($1, 'HR test', $2, $3, 'Handover needs more time')", [e3, lwd0, ext]);
+  r = await call('POST', '/api/admin/exit/notice-requests/' + (await pool.query('SELECT max(id) AS i FROM notice_requests')).rows[0].i + '/decision', { decision: 'reject', note: '' }, 'a'); ok('reject needs a reason', r.status === 400);
+  const rid = (await pool.query('SELECT max(id) AS i FROM notice_requests')).rows[0].i;
+  r = await call('POST', '/api/admin/exit/notice-requests/' + rid + '/decision', { decision: 'approve' }, 'a'); ok('admin approves the extension', r.status === 200);
+  r = await call('GET', '/api/admin/exit/e/' + e3, null, 'a'); ok('last working day moved', r.json.access.last_working_day === ext && r.json.notice_requests[0].status === 'approved');
+  r = await call('POST', '/api/admin/exit/notice-requests/' + rid + '/decision', { decision: 'approve' }, 'a'); ok('cannot decide twice', r.status === 409);
+  r = await call('GET', '/api/portal/notifications', null, 'emp'); ok('employee is told the date changed', JSON.stringify(r.json).includes('Last working day changed'));
 
   // ---- employee sign-in protection
   r = await call('POST', '/api/portal/login', { id: { $ne: '' }, password: { $ne: '' } }, 'emp2'); ok('object instead of text refused', r.status === 401);
@@ -592,6 +606,74 @@ console.log('Privacy requests');
   r = await call('GET', '/api/staff/files/' + spaceFile, null, 's3'); ok('other departments cannot download it', r.status === 404);
   r = await call('GET', '/api/staff/files/' + spaceFile, null, 's1'); ok('own department downloads it', r.status === 200 && r.text.includes('%PDF'));
   r = await call('GET', '/api/admin/wf/departments', null, 'a'); ok('admin sees the department files', r.json.find((d) => d.id === hr.id).files.length === 1);
+  console.log('Offer letters');
+  const OF = { candidate_name: 'Ravi Menon', candidate_email: 'ravi.menon@example.com', candidate_mobile: '9876543210', position: 'Backend Engineer', department: 'Engineering', location: 'Pune', reporting_to: 'Engineering Manager',
+    offer_date: '2026-03-02', joining_date: '2026-04-01', valid_until: '2099-12-31', probation_months: 6, notice_days: 60, employment_type: 'Full-time, permanent', working_hours: '9:30 to 6:30',
+    company: 'I3 Test Co', company_address: 'Pune', signatory_name: 'A. Rao', signatory_title: 'HR Head', intro: 'We are pleased to offer you a role.', closing: 'Welcome.', ctc: 1200000,
+    components: [{ name: 'Basic salary', annual: 600000 }, { name: 'Special allowance', annual: 600000 }], terms: [{ title: 'Place of work', text: 'Pune.' }] };
+  r = await call('GET', '/api/admin/offers', null, 'a'); ok('offers list with defaults and templates', r.status === 200 && r.json.templates.length === 3 && r.json.terms.length >= 5 && r.json.blank.valid_until);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, candidate_email: 'nope' } }, 'a'); ok('bad email refused with field error', r.status === 422 && r.json.errors.candidate_email);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, ctc: 1300000 } }, 'a'); ok('components must add up to the CTC', r.status === 422 && r.json.errors.components);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, joining_date: '2026-01-01' } }, 'a'); ok('joining before offer date refused', r.status === 422 && r.json.errors.joining_date);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, position: '<script>x</script>' } }, 'a'); ok('markup in text refused', r.status === 422);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: OF }, 'e'); ok('editor cannot create offers', r.status === 403);
+  r = await call('POST', '/api/admin/offers', { template: 'modern', data: OF }, 'a'); ok('offer created', r.status === 200 && /^OFR-\d{4}-\d{5}$/.test(r.json.ref_no)); const oid = r.json.id;
+  r = await call('GET', '/api/admin/offers/' + oid, null, 'a'); ok('offer saved in the database as draft v1', r.status === 200 && r.json.offer.status === 'draft' && r.json.offer.version === 1 && r.json.offer.template === 'modern' && r.json.versions.length === 1 && !r.json.offer.token);
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: { ...OF, position: 'Senior Backend Engineer' }, change_note: 'Promoted title' }, 'a'); ok('edit creates version 2', r.status === 200 && r.json.version === 2);
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: { ...OF, position: 'Senior Backend Engineer', ctc: 1300000, components: [{ name: 'Basic', annual: 650000 }, { name: 'Other', annual: 650000 }] }, change_note: 'Raised CTC' }, 'a'); ok('edit again creates version 3', r.status === 200 && r.json.version === 3);
+  r = await call('GET', '/api/admin/offers/' + oid, null, 'a'); ok('three versions kept, latest data live', r.json.versions.length === 3 && r.json.data.ctc === 1300000 && r.json.offer.template === 'formal');
+  r = await call('GET', '/api/admin/offers/' + oid + '/versions/1', null, 'a'); ok('old version can be read back', r.status === 200 && r.json.data.position === 'Backend Engineer' && r.json.template === 'modern');
+  r = await call('POST', '/api/admin/offers/' + oid + '/send', { mode: 'link' }, 'a'); ok('draft cannot be sent', r.status === 409 || r.status === 400);
+  r = await call('POST', '/api/admin/offers/' + oid + '/submit', {}, 'a'); ok('submitted for approval', r.status === 200);
+  r = await call('GET', '/api/admin/wf/notifications', null, 'a'); ok('admin bell shows the approval request', JSON.stringify(r.json).includes('Raised') || JSON.stringify(r.json).includes('OFR-'));
+  r = await call('POST', '/api/admin/offers/' + oid + '/approve', {}, 'e'); ok('editor cannot approve', r.status === 403);
+  r = await call('POST', '/api/admin/offers/' + oid + '/return', { note: 'x' }, 'a'); ok('return needs a real note', r.status === 400 || r.status === 422);
+  r = await call('POST', '/api/admin/offers/' + oid + '/return', { note: 'Please lower the CTC' }, 'a'); ok('offer returned', r.status === 200);
+  r = await call('GET', '/api/admin/offers/' + oid, null, 'a'); ok('returned offer is a draft with the note', r.json.offer.status === 'draft' && /lower the CTC/.test(r.json.offer.note));
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: { ...OF, position: 'Senior Backend Engineer' }, change_note: 'Back to 12 lakh' }, 'a'); ok('edited after return (v4)', r.json.version === 4);
+  r = await call('POST', '/api/admin/offers/' + oid + '/submit', {}, 'a'); r = await call('POST', '/api/admin/offers/' + oid + '/approve', {}, 'a'); ok('approved', r.status === 200);
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: { ...OF, position: 'Senior Backend Engineer', working_hours: '10 to 7' }, change_note: 'Hours' }, 'a'); r = await call('GET', '/api/admin/offers/' + oid, null, 'a'); ok('editing an approved offer sends it back to draft', r.json.offer.status === 'draft' && r.json.offer.version === 5);
+  await call('POST', '/api/admin/offers/' + oid + '/submit', {}, 'a'); await call('POST', '/api/admin/offers/' + oid + '/approve', {}, 'a');
+  r = await call('POST', '/api/admin/offers/' + oid + '/send', { mode: 'email', message: 'Hi' }, 'a'); ok('failed email is refused and the offer stays approved', r.status >= 400 && /email|mail|SMTP/i.test(r.json.error || '') && (await call('GET', '/api/admin/offers/' + oid, null, 'a')).json.offer.status === 'approved');
+  r = await call('POST', '/api/admin/offers/' + oid + '/send', { mode: 'link', message: 'Hi' }, 'a'); ok('link mode gives a link', r.status === 200 && /\/offer\/#[a-f0-9]{32}$/.test(r.json.link)); const otok = r.json.link.split('#')[1];
+  r = await call('GET', '/api/offer/' + otok, null, 'p'); ok('candidate opens the letter without signing in', r.status === 200 && r.json.can_respond === true && r.json.data.position === 'Senior Backend Engineer' && r.json.data.working_hours === '10 to 7' && !JSON.stringify(r.json).includes(otok));
+  r = await call('GET', '/api/offer/' + 'a'.repeat(32), null, 'p'); ok('unknown token is 404', r.status === 404);
+  r = await call('GET', '/api/offer/short', null, 'p'); ok('malformed token is 404', r.status === 404);
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: { ...OF, position: 'Staff Engineer' }, change_note: 'After sending' }, 'a'); ok('edit after sending works (v6)', r.json.version === 6);
+  r = await call('GET', '/api/offer/' + otok, null, 'p'); ok('candidate still sees the sent version while revising', r.json.revising === true && r.json.can_respond === false && r.json.data.position === 'Senior Backend Engineer');
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'accept', name: 'Ravi Menon', agree: true }, 'p'); ok('cannot answer while a new version is pending', r.status === 409);
+  await call('POST', '/api/admin/offers/' + oid + '/submit', {}, 'a'); await call('POST', '/api/admin/offers/' + oid + '/approve', {}, 'a');
+  r = await call('POST', '/api/admin/offers/' + oid + '/send', { mode: 'link' }, 'a'); ok('new version sent, same link', r.status === 200 && r.json.link.endsWith(otok));
+  r = await call('GET', '/api/offer/' + otok, null, 'p'); ok('candidate now sees the new version', r.json.can_respond === true && r.json.data.position === 'Staff Engineer');
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'accept', name: 'Someone Else', agree: true }, 'p'); ok('wrong name refused', r.status === 422);
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'accept', name: 'Ravi Menon', agree: false }, 'p'); ok('acceptance needs the tick box', r.status === 422);
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'maybe', name: 'Ravi Menon', agree: true }, 'p'); ok('unknown decision refused', r.status === 400);
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'accept', name: 'ravi  menon', agree: true, note: 'Thank you' }, 'p'); ok('candidate accepts (name match ignores case/spacing)', r.status === 200);
+  r = await call('POST', '/api/offer/' + otok + '/respond', { decision: 'decline', name: 'Ravi Menon' }, 'p'); ok('cannot answer twice', r.status === 409);
+  r = await call('GET', '/api/admin/offers/' + oid, null, 'a'); ok('admin sees accepted', r.json.offer.status === 'accepted' && r.json.offer.response_name === 'ravi  menon' || r.json.offer.status === 'accepted');
+  r = await call('PUT', '/api/admin/offers/' + oid, { template: 'formal', data: OF }, 'a'); ok('accepted offer is frozen', r.status === 409);
+  r = await call('DELETE', '/api/admin/offers/' + oid, null, 'a'); ok('accepted offer cannot be deleted', r.status === 409 || r.status === 400);
+  r = await call('GET', '/api/admin/wf/notifications', null, 'a'); ok('admin bell shows the acceptance', JSON.stringify(r.json).includes('accepted'));
+  r = await call('POST', '/api/admin/offers/' + oid + '/duplicate', {}, 'a'); ok('duplicate makes a new draft', r.status === 200 && r.json.id !== oid); const oid2 = r.json.id;
+  r = await call('GET', '/api/admin/offers/' + oid2, null, 'a'); ok('duplicate is draft v1 with the same letter', r.json.offer.status === 'draft' && r.json.offer.version === 1 && r.json.data.position === 'Staff Engineer');
+  r = await call('POST', '/api/admin/offers/' + oid2 + '/withdraw', {}, 'a'); ok('withdraw', r.status === 200);
+  r = await call('DELETE', '/api/admin/offers/' + oid2, null, 'a'); ok('withdrawn offer can be deleted', r.status === 200);
+  r = await call('PUT', '/api/admin/offers/settings', { company: 'I3 Test Co', address: 'Pune', signatory: 'A. Rao', signatory_title: 'HR Head', valid_days: 10 }, 'a'); r = await call('GET', '/api/admin/offers', null, 'a'); ok('letter settings saved', r.json.settings.signatory === 'A. Rao' && r.json.settings.valid_days === 10);
+  r = await call('GET', '/offer/'); ok('candidate page served', r.status === 200);
+  r = await call('GET', '/robots.txt'); ok('offer pages hidden from search', /Disallow: \/offer\//.test(r.text || ''));
+  // HR department panel
+  r = await call('GET', '/api/staff/offers', null, 's1'); ok('HR panel lists offers', r.status === 200 && r.json.offers.length >= 1);
+  r = await call('GET', '/api/staff/offers', null, 's3'); ok('other departments cannot open offers', r.status === 403);
+  r = await call('POST', '/api/staff/offers', { template: 'classic', data: { ...OF, candidate_name: 'Hema Candidate', candidate_email: 'hc@example.com' } }, 's1'); ok('HR head creates an offer', r.status === 200); const hoid = r.json.id;
+  r = await call('PUT', '/api/staff/offers/' + hoid, { template: 'formal', data: { ...OF, candidate_name: 'Hema Candidate', candidate_email: 'hc@example.com', position: 'Analyst' }, change_note: 'Edited by HR' }, 's1'); ok('HR edits the offer again', r.status === 200 && r.json.version === 2);
+  r = await call('POST', '/api/staff/offers/' + hoid + '/submit', {}, 's1'); ok('HR sends it for approval', r.status === 200);
+  r = await call('POST', '/api/staff/offers/' + hoid + '/approve', {}, 's1'); ok('HR cannot approve', r.status === 404 || r.status === 403);
+  r = await call('GET', '/api/admin/wf/notifications', null, 'a'); ok('admin is told HR sent an offer', JSON.stringify(r.json).includes('Hema Candidate') || JSON.stringify(r.json).includes('OFR-'));
+  r = await call('POST', '/api/admin/offers/' + hoid + '/approve', {}, 'a'); ok('admin approves the HR offer', r.status === 200);
+  r = await call('POST', '/api/staff/offers/' + hoid + '/send', { mode: 'link' }, 's1'); ok('HR sends the approved offer', r.status === 200);
+  r = await call('GET', '/api/staff/notices', null, 's1'); ok('HR sees notice periods', r.status === 200 && Array.isArray(r.json));
+  r = await call('GET', '/api/staff/notices', null, 's3'); ok('other departments do not see notice periods', r.status === 403);
+
   // team management
   r = await call('GET', '/api/staff/team', null, 's2'); ok('member cannot manage the team', r.status === 403);
   r = await call('GET', '/api/staff/team', null, 's1'); ok('head sees the team', r.status === 200 && r.json.length === 2);

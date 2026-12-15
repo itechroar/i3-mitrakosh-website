@@ -9,21 +9,21 @@ const { q } = require('./db');
 const CATALOG = [
   { group: 'Requests', perms: [['requests.view', 'See requests from the website'], ['requests.manage', 'Change status and notes'], ['requests.export', 'Download requests as a spreadsheet'], ['requests.delete', 'Delete requests']] },
   { group: 'Website', perms: [['pages.view', 'See pages'], ['pages.edit', 'Edit text, sections and pages'], ['seo.view', 'See the SEO check'], ['company.view', 'See company details'], ['company.edit', 'Change company details'], ['media.view', 'See images'], ['media.manage', 'Upload and delete images'], ['design.edit', 'Change colours, fonts and design']] },
-  { group: 'People and paperwork', perms: [['exit.view', 'See exit documents'], ['exit.manage', 'Create and edit exit documents and employee accounts'], ['idcards.view', 'See ID cards'], ['idcards.manage', 'Generate ID cards, choose templates, replace photos'], ['idcards.approve', 'Approve, return and revoke ID cards'], ['apps.view', 'See applications'], ['apps.manage', 'Decide and edit applications'], ['depts.view', 'See departments and members'], ['depts.manage', 'Manage departments and members']] },
+  { group: 'People and paperwork', perms: [['exit.view', 'See exit documents'], ['exit.manage', 'Create and edit exit documents and employee accounts'], ['offers.view', 'See offer letters'], ['offers.manage', 'Prepare, edit and send offer letters'], ['offers.approve', 'Approve and return offer letters'], ['idcards.view', 'See ID cards'], ['idcards.manage', 'Generate ID cards, choose templates, replace photos'], ['idcards.approve', 'Approve, return and revoke ID cards'], ['apps.view', 'See applications'], ['apps.manage', 'Decide and edit applications'], ['depts.view', 'See departments and members'], ['depts.manage', 'Manage departments and members']] },
   { group: 'Access and system', perms: [['users.view', 'See users'], ['users.manage', 'Add, edit and disable users'], ['roles.view', 'See roles'], ['roles.manage', 'Create and change roles'], ['settings.manage', 'Change settings and maintenance mode'], ['activity.view', 'See the activity log'], ['privacy.manage', 'Handle personal data requests']] },
 ];
 const ALL = CATALOG.flatMap((g) => g.perms.map((p) => p[0]));
 const LABEL = Object.fromEntries(CATALOG.flatMap((g) => g.perms));
 // Granting the second permission also grants the first.
-const IMPLIES = { 'idcards.manage': ['idcards.view'], 'idcards.approve': ['idcards.view'], 'requests.manage': ['requests.view'], 'requests.export': ['requests.view'], 'requests.delete': ['requests.view'], 'pages.edit': ['pages.view'], 'company.edit': ['company.view'], 'media.manage': ['media.view'], 'exit.manage': ['exit.view'], 'apps.manage': ['apps.view'], 'depts.manage': ['depts.view'], 'users.manage': ['users.view'], 'roles.manage': ['roles.view', 'users.view'] };
+const IMPLIES = { 'offers.manage': ['offers.view'], 'offers.approve': ['offers.view'], 'idcards.manage': ['idcards.view'], 'idcards.approve': ['idcards.view'], 'requests.manage': ['requests.view'], 'requests.export': ['requests.view'], 'requests.delete': ['requests.view'], 'pages.edit': ['pages.view'], 'company.edit': ['company.view'], 'media.manage': ['media.view'], 'exit.manage': ['exit.view'], 'apps.manage': ['apps.view'], 'depts.manage': ['depts.view'], 'users.manage': ['users.view'], 'roles.manage': ['roles.view', 'users.view'] };
 
 const SYSTEM = {
   admin: { label: 'Administrator', description: 'Full access to everything, including roles and settings.', perms: ['*'] },
   editor: { label: 'Editor', description: 'Edits pages and images and answers requests.', perms: ['pages.edit', 'seo.view', 'company.view', 'media.manage', 'requests.manage'] },
   marketing: { label: 'Marketing', description: 'Edits pages, design, images and the SEO details.', perms: ['pages.edit', 'seo.view', 'company.edit', 'media.manage', 'design.edit', 'requests.view'] },
   support: { label: 'Support', description: 'Answers requests and can download them.', perms: ['requests.manage', 'requests.export'] },
-  hr: { label: 'HR manager', description: 'Runs exit documents, ID cards and applications and sees departments.', perms: ['exit.manage', 'idcards.manage', 'apps.manage', 'depts.view', 'requests.view'] },
-  viewer: { label: 'Read-only', description: 'Can look at most things but change nothing.', perms: ['requests.view', 'pages.view', 'seo.view', 'company.view', 'media.view', 'exit.view', 'idcards.view', 'apps.view', 'depts.view', 'users.view', 'roles.view', 'activity.view'] },
+  hr: { label: 'HR manager', description: 'Runs exit documents, ID cards and applications and sees departments.', perms: ['exit.manage', 'idcards.manage', 'offers.manage', 'apps.manage', 'depts.view', 'requests.view'] },
+  viewer: { label: 'Read-only', description: 'Can look at most things but change nothing.', perms: ['requests.view', 'pages.view', 'seo.view', 'company.view', 'media.view', 'exit.view', 'idcards.view', 'offers.view', 'apps.view', 'depts.view', 'users.view', 'roles.view', 'activity.view'] },
 };
 
 function normalise(list) {
@@ -76,6 +76,8 @@ const RULES = [
   rule(/^\/activity$/, 'activity.view'),
   rule(/^\/privacy(\/|$)/, 'privacy.manage'),
   rule(/^\/exit(\/|$)/, 'exit.view', 'exit.manage'),
+  rule(/^\/offers\/\d+\/(approve|return)$/, 'offers.approve'),
+  rule(/^\/offers(\/|$)/, 'offers.view', 'offers.manage'),
   rule(/^\/idcards\/\d+\/(approve|return|revoke)$/, 'idcards.approve'),
   rule(/^\/idcards(\/|$)/, 'idcards.view', 'idcards.manage'),
   rule(/^\/wf\/(departments|staff)(\/|$)/, 'depts.view', 'depts.manage'),

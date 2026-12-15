@@ -38,3 +38,6 @@ Each card has a code like `I3C-XXXXXXXXXX` (printed on the back, and in the QR c
 - HR reset and re-activate also clear any lock.
 
 Sample data only. Review the card wording and the retention of photos with your own legal advisor (photos are personal data under the DPDP Act).
+
+## More templates
+There are eight templates: Corporate, Modern, Landscape, Minimal, Ocean, Sunset, Graphite and Royal. Pick the default on the ID cards page; you can still change it for one person while reviewing.

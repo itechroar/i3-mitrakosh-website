@@ -32,5 +32,10 @@ async function sendFile(to, subject, text, att) {
   if (!t) throw new Error('Email sending is not set up.');
   await t.sendMail({ from: from(), to, subject, text, attachments: att ? [att] : [] });
 }
+async function sendOffer(to, subject, text, html, replyTo) {
+  const t = transport();
+  if (!t) throw new Error('Email sending is not set up on the server.');
+  await t.sendMail({ from: from(), to, replyTo: replyTo || undefined, subject, text, html });
+}
 async function check() { const t = transport(); if (!t) return 'not configured'; await t.verify(); return 'ok'; }
-module.exports = { sendFile, notify, sendTest, check, configured };
+module.exports = { sendOffer, sendFile, notify, sendTest, check, configured };

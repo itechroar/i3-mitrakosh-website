@@ -19,6 +19,10 @@ const TEMPLATES = [
   { key: 'modern', name: 'Modern minimal', note: 'White portrait card with a coloured side stripe and a big photo.' },
   { key: 'executive', name: 'Executive dark', note: 'Dark portrait card with gold lines for leadership and senior staff.' },
   { key: 'landscape', name: 'Classic landscape', note: 'Horizontal card that fits a standard lanyard holder.' },
+  { key: 'ocean', name: 'Ocean teal', note: 'Portrait card with a teal header and a round photo. Fresh and friendly.' },
+  { key: 'sunset', name: 'Sunset red', note: 'Portrait card with a deep red header. Bold, good for sales and field teams.' },
+  { key: 'graphite', name: 'Graphite stripe', note: 'Grey and indigo side stripe, large photo. Quiet and formal.' },
+  { key: 'royal', name: 'Royal landscape', note: 'Horizontal purple card with a gold rule. Good for leadership.' },
 ];
 const tpl = (k) => TEMPLATES.some((t) => t.key === k);
 const KINDS = { photo: { file: 'photo_file', mime: 'photo_mime', meta: 'photo_meta' }, signature: { file: 'signature_file', mime: 'signature_mime', meta: 'signature_meta' } };

@@ -295,3 +295,60 @@ ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_by TEXT NOT NULL DEFAULT '
 ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_note TEXT NOT NULL DEFAULT '';
 ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS access_until DATE;
 INSERT INTO settings (key, value) VALUES ('portal_grace_days', '0') ON CONFLICT (key) DO NOTHING;
+
+-- ---- last working day extension requests (HR asks, the administrator decides)
+CREATE TABLE IF NOT EXISTS notice_requests (
+  id SERIAL PRIMARY KEY,
+  emp_id INT NOT NULL REFERENCES exit_case(id) ON DELETE CASCADE,
+  requested_by TEXT NOT NULL,
+  requested_kind TEXT NOT NULL DEFAULT 'staff',
+  old_date DATE,
+  new_date DATE NOT NULL,
+  reason TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  decided_by TEXT NOT NULL DEFAULT '',
+  decided_at TIMESTAMPTZ,
+  decision_note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notice_requests_emp_idx ON notice_requests (emp_id, status);
+
+-- ---- offer letters: prepared by HR or the administrator, approved, sent to the candidate, edited any number of times
+CREATE SEQUENCE IF NOT EXISTS offer_seq START 1001;
+CREATE TABLE IF NOT EXISTS offers (
+  id SERIAL PRIMARY KEY,
+  ref_no TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending','approved','sent','accepted','declined','withdrawn')),
+  template TEXT NOT NULL DEFAULT 'classic',
+  version INT NOT NULL DEFAULT 1,
+  data JSONB NOT NULL DEFAULT '{}',
+  candidate_name TEXT NOT NULL DEFAULT '',
+  candidate_email TEXT NOT NULL DEFAULT '',
+  position TEXT NOT NULL DEFAULT '',
+  token TEXT NOT NULL UNIQUE,
+  valid_until DATE,
+  note TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  approved_by TEXT NOT NULL DEFAULT '',
+  approved_at TIMESTAMPTZ,
+  sent_at TIMESTAMPTZ,
+  sent_to TEXT NOT NULL DEFAULT '',
+  sent_version INT,
+  responded_at TIMESTAMPTZ,
+  response_name TEXT NOT NULL DEFAULT '',
+  response_note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS offers_status_idx ON offers (status, updated_at DESC);
+CREATE TABLE IF NOT EXISTS offer_versions (
+  id SERIAL PRIMARY KEY,
+  offer_id INT NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
+  version INT NOT NULL,
+  template TEXT NOT NULL,
+  data JSONB NOT NULL,
+  saved_by TEXT NOT NULL DEFAULT '',
+  change_note TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (offer_id, version)
+);

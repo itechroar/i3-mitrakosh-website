@@ -160,11 +160,35 @@
   var tilesBox;
   function refreshCounts() { api('GET', '/me').then(function (r) { state.me = r; paintTiles(); }).catch(function () {}); }
   function paintTiles() { if (!tilesBox) return; clear(tilesBox); var c = state.me.counts; [[c.pending, 'Waiting for ' + state.me.staff.dept.name], [c.approved, 'Approved by us'], [c.rejected, 'Returned by us'], [state.me.staff.role_label, 'Your role']].forEach(function (x) { tilesBox.appendChild(h('div', { 'class': 'st-tile' }, h('b', null, String(x[0])), h('span', null, x[1]))); }); }
+  function offersTab(box) {
+    var perms = { 'offers.manage': can('edit'), 'offers.view': true, 'offers.approve': false };
+    box.appendChild(root_offers({ h: h, api: api, toast: toast, fail: fail, modal: modal, confirmBox: function (t, x, y) { return new Promise(function (res) { var m; m = modal(t, h('p', null, x), [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); res(false); } }, 'Cancel'), h('button', { type: 'button', onclick: function () { m.close(); res(true); } }, y || 'Yes')]); }); }, can: function (k) { return !!perms[k]; }, clear: clear, mode: 'staff' }));
+  }
+  function root_offers(c) { return window.I3OfferAdmin.view(c); }
+  function noticesTab(box) {
+    box.appendChild(h('p', { 'class': 'sub' }, 'Employees who are serving a notice period. Ask the administrator to move a last working day if the business needs it.'));
+    var list = h('div', null); box.appendChild(list);
+    api('GET', '/notices').then(function (rows) {
+      if (!rows.length) { list.appendChild(h('p', { 'class': 'sub' }, 'No notice periods have been issued yet.')); return; }
+      list.appendChild(h('div', { 'class': 'st-table' }, rows.map(function (r) {
+        var a = r.access, lr = r.last_request, left = a.days_left == null ? '' : a.closed ? 'Left the company' : a.days_left + ' days left';
+        var btn = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { extend(r); } }, 'Request extension');
+        if (!can('edit') || (lr && lr.status === 'pending')) btn.disabled = true;
+        return h('div', { 'class': 'st-row' }, h('div', null, h('b', null, r.employee_name), h('small', null, [r.code, r.designation].filter(Boolean).join(' · '))), h('div', null, h('small', null, 'Last working day'), h('b', null, dd(a.last_working_day))),
+          h('div', null, h('small', null, 'Notice'), h('b', null, (r.notice_days == null ? '' : r.notice_days + ' days') + (left ? ' · ' + left : ''))), h('div', null, a.closed ? h('span', { 'class': 'tag' }, 'Dashboard locked') : h('span', { 'class': 'tag done' }, 'Dashboard open'), lr && lr.status === 'pending' ? h('small', null, 'Extension to ' + dd(lr.new_date) + ' waiting') : lr && lr.status === 'rejected' ? h('small', null, 'Last request rejected') : null), btn);
+      })));
+    }).catch(function (e) { list.appendChild(h('p', { 'class': 'err' }, e.message)); });
+    function extend(r) {
+      var nd = h('input', { type: 'date', 'aria-label': 'New last working day' }), why = h('textarea', { rows: 3, maxlength: 300, placeholder: 'Why is the extension needed?', 'aria-label': 'Reason' });
+      var m = modal('Request extension for ' + r.employee_name, h('div', null, h('p', { 'class': 'sub' }, 'Current last working day: ' + dd(r.access.last_working_day)), field('New last working day', nd), field('Reason', why)), [h('button', { 'class': 'sec', type: 'button', onclick: function () { m.close(); } }, 'Cancel'),
+        h('button', { type: 'button', onclick: function () { api('POST', '/notices/' + r.id + '/extend', { new_date: nd.value, reason: why.value }).then(function () { m.close(); toast('Sent to the administrator'); box.innerHTML = ''; noticesTab(box); }).catch(fail); } }, 'Send request')]);
+    }
+  }
   function dashboard() {
-    var s = state.me.staff, tabs = [['queue', 'Applications'], ['clearance', 'Clearance'], ['files', 'Files']]; if (can('team')) tabs.push(['team', 'Team']);
+    var s = state.me.staff, tabs = [['queue', 'Applications'], ['clearance', 'Clearance'], ['files', 'Files']]; if (can('team')) tabs.push(['team', 'Team']); if (/^human/.test(s.dept.slug || '')) { tabs.push(['notices', 'Notice periods']); tabs.push(['offers', 'Offer letters']); }
     if (!tabs.some(function (t) { return t[0] === state.tab; })) state.tab = 'queue';
     var content = h('div', null); tilesBox = h('div', { 'class': 'st-tiles' });
-    function show() { clear(content); ({ queue: queueTab, clearance: clearanceTab, files: filesTab, team: teamTab })[state.tab](content); }
+    function show() { clear(content); ({ queue: queueTab, clearance: clearanceTab, files: filesTab, team: teamTab, notices: noticesTab, offers: offersTab })[state.tab](content); }
     var tabBar = h('div', { 'class': 'st-tabs', role: 'tablist' }, tabs.map(function (t) { return h('button', { type: 'button', role: 'tab', 'class': state.tab === t[0] ? 'on' : '', 'aria-selected': String(state.tab === t[0]), onclick: function () { state.tab = t[0]; clear(tabBar); tabs.forEach(function (x) { tabBar.appendChild(h('button', { type: 'button', role: 'tab', 'class': state.tab === x[0] ? 'on' : '', onclick: function () { state.tab = x[0]; render(); } }, x[1])); }); show(); } }, t[1]); }));
     paintTiles(); show();
     var page = h('div', null,

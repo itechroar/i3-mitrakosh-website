@@ -27,9 +27,9 @@
     var name = el('div', 'idc-name', d.name), role = el('div', 'idc-role', d.designation), dept = el('div', 'idc-dept', d.department);
     var rows = el('div', 'idc-rows'); put(rows, row('Employee ID', d.code), row('ID no.', d.id_no), row('Joined', dmy(d.joined)), row('Blood group', d.blood_group));
     var foot = el('div', 'idc-foot'); put(foot, el('span', '', c.card_no), el('span', '', c.valid_until ? 'Valid until ' + dmy(c.valid_until) : ''));
-    if (t === 'landscape') {
+    if (t === 'landscape' || t === 'royal') {
       put(root_, put(el('div', 'idc-top'), brand(d)), put(el('div', 'idc-main'), photo(d, o), put(el('div', 'idc-info'), name, role, dept, rows)), foot);
-    } else if (t === 'modern') {
+    } else if (t === 'modern' || t === 'graphite') {
       put(root_, el('div', 'idc-stripe'), put(el('div', 'idc-body'), brand(d), photo(d, o), name, role, dept, rows), foot);
     } else {
       put(root_, put(el('div', 'idc-top'), brand(d)), put(el('div', 'idc-body'), photo(d, o), name, role, dept, rows), foot);
@@ -48,7 +48,7 @@
   // side: 'front' or 'back'. o: { photo: url, signature: url, scale: pixels per mm }
   function render(c, side, o) {
     o = o || {}; var t = c.template || 'corporate';
-    var w = el('div', 'idc idc-' + t + (t === 'landscape' ? ' idc-land' : ' idc-port'));
+    var w = el('div', 'idc idc-' + t + (t === 'landscape' || t === 'royal' ? ' idc-land' : ' idc-port'));
     w.style.setProperty('--u', (o.scale || 4) + 'px'); w.setAttribute('data-side', side);
     w.appendChild(side === 'back' ? back(c, o) : front(c, o));
     return w;
@@ -60,5 +60,5 @@
     var done = function () { document.body.classList.remove('idc-printing'); holder.remove(); root.removeEventListener('afterprint', done); };
     root.addEventListener('afterprint', done); setTimeout(function () { root.print(); }, 60); setTimeout(done, 60000);
   }
-  root.I3Card = { render: render, pair: pair, print: print, dmy: dmy, KEYS: ['corporate', 'modern', 'executive', 'landscape'] };
+  root.I3Card = { render: render, pair: pair, print: print, dmy: dmy, KEYS: ['corporate', 'modern', 'executive', 'landscape', 'ocean', 'sunset', 'graphite', 'royal'] };
 })(window);

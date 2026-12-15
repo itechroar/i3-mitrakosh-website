@@ -62,6 +62,7 @@ router.use(ACC.authorize(audit));
 router.use('/wf', require('./workflow').admin);
 const IDC = require('./idcard'); IDC.admin.setAudit(audit);
 router.use('/idcards', IDC.admin);
+router.use('/offers', require('./offers').makeRouter({ staff: false }));
 router.post('/logout', wrap(async (req, res) => { await audit(req, 'logout'); req.session.destroy(() => res.json({ ok: true })); }));
 
 router.post('/password', wrap(async (req, res) => {
@@ -543,7 +544,8 @@ async function exitState(eid) {
   const portal = { status: c.account_status || 'none', registered_via: c.registered_via || 'admin', last_login: c.last_portal_login || null,
     invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null, used_at: c.invite_used_at || null };
   const access = EX.accessWindow(c, Number(((await q("SELECT value FROM settings WHERE key = 'portal_grace_days'")).rows[0] || {}).value) || 0);
-  return { id: eid, portal, access, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
+  const nreq = (await q(NREQ + ' WHERE r.emp_id = $1 ORDER BY r.created_at DESC LIMIT 10', [eid])).rows;
+  return { id: eid, portal, access, notice_requests: nreq, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
 router.param('eid', (req, res, next, v) => {
   if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
@@ -614,7 +616,34 @@ router.delete('/exit/e/:eid', wrap(async (req, res) => {
 }));
 
 // ---- notice period: HR issues it, the dashboard stays open until the last working day, then locks
+const NT = require('./notify');
+const dmy = (d) => String(d).slice(0, 10).split('-').reverse().join('-');
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+// ---- requests to extend a last working day: HR asks from the staff panel, the administrator decides here
+const NREQ = `SELECT r.*, e.employee_name, e.employee_id AS code, e.designation, e.last_working_day AS current_lwd FROM notice_requests r JOIN exit_case e ON e.id = r.emp_id`;
+router.get('/exit/notice-requests', wrap(async (req, res) => {
+  res.json((await q(NREQ + " ORDER BY (r.status = 'pending') DESC, r.created_at DESC LIMIT 100")).rows);
+}));
+router.post('/exit/notice-requests/:id/decision', wrap(async (req, res) => {
+  const b = req.body || {}, r = (await q(NREQ + ' WHERE r.id = $1', [parseInt(req.params.id, 10) || 0])).rows[0];
+  if (!r) return bad(res, 'Request not found.', 404);
+  if (r.status !== 'pending') return bad(res, 'This request was already decided.', 409);
+  if (!['approve', 'reject'].includes(b.decision)) return bad(res, 'Choose approve or reject.');
+  const note = clean(b.note, 300).trim();
+  if (b.decision === 'reject' && note.length < 5) return bad(res, 'Give a short reason for rejecting.');
+  if (b.decision === 'approve') {
+    const e = (await q('SELECT resignation_date, notice_issued_on FROM exit_case WHERE id = $1', [r.emp_id])).rows[0];
+    const nd = new Date(r.new_date).toISOString().slice(0, 10), start = e.resignation_date ? new Date(e.resignation_date).toISOString().slice(0, 10) : nd;
+    const days = Math.max(0, Math.round((new Date(nd) - new Date(start)) / 86400000));
+    await q('UPDATE exit_case SET last_working_day = $1, notice_days = $2, access_until = NULL, updated_at = now() WHERE id = $3', [nd, days, r.emp_id]);
+    await NT.employee(r.emp_id, 'Last working day changed', 'Your last working day is now ' + dmy(nd) + '. Your dashboard stays open until then.', '#/dashboard/overview');
+  }
+  await q('UPDATE notice_requests SET status = $1, decided_by = $2, decided_at = now(), decision_note = $3 WHERE id = $4', [b.decision === 'approve' ? 'approved' : 'rejected', req.session.user.email, note, r.id]);
+  await NT.hr('Extension ' + (b.decision === 'approve' ? 'approved' : 'rejected'), r.employee_name + ': ' + (b.decision === 'approve' ? 'last working day is now ' + dmy(r.new_date) : 'request rejected. ' + note));
+  await audit(req, 'notice extension ' + b.decision + 'd', r.employee_name + ' to ' + dmy(r.new_date));
+  res.json({ ok: true });
+}));
 router.post('/exit/e/:eid/notice', wrap(async (req, res) => {
   const b = req.body || {}, days = parseInt(b.notice_days, 10), today = new Date().toISOString().slice(0, 10);
   if (!Number.isInteger(days) || days < 0 || days > 365) return bad(res, 'Notice period must be between 0 and 365 days.');
@@ -629,11 +658,15 @@ router.post('/exit/e/:eid/notice', wrap(async (req, res) => {
   await q('UPDATE exit_case SET resignation_date = $1, last_working_day = $2, notice_days = $3, notice_issued_on = $4, notice_by = $5, notice_note = $6, access_until = NULL, updated_at = now() WHERE id = $7', [start, lwd, days, today, req.session.user.email, note, req.eid]);
   try { await q("INSERT INTO notifications (aud, aud_id, title, body, link) VALUES ('emp',$1,$2,$3,$4)", [req.eid, 'Notice period issued', 'Your notice period is ' + days + ' days. Your last working day is ' + lwd.split('-').reverse().join('-') + '. This dashboard stays open until then.', '#/dashboard/overview']); } catch (e) {}
   await audit(req, 'notice period issued', c.employee_name + ': ' + days + ' days, last day ' + lwd);
+  await NT.admins('Notice period: ' + c.employee_name, days + ' days, last working day ' + dmy(lwd) + '. Issued by ' + req.session.user.email + '.', '#/exit/' + req.eid);
+  await NT.hr('Notice period: ' + c.employee_name, days + ' days, last working day ' + dmy(lwd) + '.');
   res.json(await exitState(req.eid));
 }));
 router.delete('/exit/e/:eid/notice', wrap(async (req, res) => {
   await q('UPDATE exit_case SET notice_issued_on = NULL, notice_days = NULL, notice_by = \'\', notice_note = \'\', resignation_date = NULL, last_working_day = NULL, access_until = NULL, updated_at = now() WHERE id = $1 AND notice_issued_on IS NOT NULL', [req.eid]);
   await audit(req, 'notice period withdrawn', 'employee ' + req.eid);
+  await NT.admins('Notice withdrawn', 'A notice period was withdrawn by ' + req.session.user.email + '.', '#/exit/' + req.eid);
+  await NT.hr('Notice withdrawn', 'A notice period was withdrawn by the administrator.');
   res.json(await exitState(req.eid));
 }));
 // keep the dashboard open longer for one employee (or clear the extension)
@@ -642,6 +675,7 @@ router.put('/exit/e/:eid/access', wrap(async (req, res) => {
   if (v !== null && v !== '' && !EX.isDate(v)) return bad(res, 'Enter a valid date.');
   await q('UPDATE exit_case SET access_until = $1, updated_at = now() WHERE id = $2', [v || null, req.eid]);
   await audit(req, 'dashboard access date changed', 'employee ' + req.eid + ': ' + (v || 'default'));
+  await NT.hr('Dashboard access changed', 'Dashboard access for an employee now runs ' + (v ? 'until ' + dmy(v) : 'to the standard date') + '.');
   res.json(await exitState(req.eid));
 }));
 router.get('/exit/e/:eid', wrap(async (req, res) => res.json(await exitState(req.eid))));

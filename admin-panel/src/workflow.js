@@ -363,7 +363,7 @@ admin.get('/letter/:emp', wrap(async (req, res) => {
 
 // =============================== staff router (/api/staff, own session cookie)
 const staff = express.Router();
-const sOut = (s, d) => ({ id: s.id, name: s.name, email: s.email, role: s.role, role_label: RB.ROLE_LABEL[s.role], perms: RB.perms(s.role), dept: { id: d.id, name: d.name, description: d.description, doc_keys: d.doc_keys, clr_owners: d.clr_owners } });
+const sOut = (s, d) => ({ id: s.id, name: s.name, email: s.email, role: s.role, role_label: RB.ROLE_LABEL[s.role], perms: RB.perms(s.role), dept: { id: d.id, slug: d.slug, name: d.name, description: d.description, doc_keys: d.doc_keys, clr_owners: d.clr_owners } });
 staff.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) { try { if (new URL(origin).host !== req.headers.host) return bad(res, 'Request blocked.', 403); } catch (e) { return bad(res, 'Request blocked.', 403); } }
@@ -432,6 +432,30 @@ staff.get('/me', (req, res, next) => (req.session && req.session.staffId ? next(
 }));
 staff.use(staffAuth);
 notifRoutes(staff, (req) => ['staff', req.staff.id]);
+
+// ---- notice periods, seen and extended (by request) from the HR department panel
+const hrOnly = (req, res, next) => (/^human/.test(req.dept.slug || '') ? next() : bad(res, 'Only the HR department can use this.', 403));
+staff.get('/notices', need('view'), hrOnly, wrap(async (req, res) => {
+  const rows = (await q(`SELECT e.id, e.employee_name, e.employee_id AS code, e.designation, e.notice_days, e.notice_issued_on, e.resignation_date, e.last_working_day, e.access_until,
+      (SELECT row_to_json(r) FROM (SELECT id, new_date, reason, status, decision_note FROM notice_requests WHERE emp_id = e.id ORDER BY created_at DESC LIMIT 1) r) AS last_request
+    FROM exit_case e WHERE e.notice_issued_on IS NOT NULL ORDER BY e.last_working_day NULLS LAST LIMIT 300`)).rows;
+  const grace = Number(((await q("SELECT value FROM settings WHERE key = 'portal_grace_days'")).rows[0] || {}).value) || 0;
+  res.json(rows.map((r) => ({ ...r, access: EX.accessWindow(r, grace) })));
+}));
+staff.post('/notices/:emp/extend', need('edit'), hrOnly, wrap(async (req, res) => {
+  const b = req.body || {}, e = (await q('SELECT id, employee_name, last_working_day, notice_issued_on FROM exit_case WHERE id = $1', [parseInt(req.params.emp, 10) || 0])).rows[0];
+  if (!e || !e.notice_issued_on) return bad(res, 'No notice period found for this employee.', 404);
+  if (!EX.isDate(b.new_date)) return bad(res, 'Enter a valid date.');
+  const cur = e.last_working_day ? new Date(e.last_working_day).toISOString().slice(0, 10) : '';
+  if (cur && b.new_date <= cur) return bad(res, 'The new date must be after the current last working day.');
+  if (b.new_date > new Date(Date.now() + 400 * 86400000).toISOString().slice(0, 10)) return bad(res, 'The new date is too far away.');
+  const reason = clean(b.reason, 300).trim(); if (reason.length < 5) return bad(res, 'Give a short reason for the extension.');
+  if ((await q("SELECT 1 FROM notice_requests WHERE emp_id = $1 AND status = 'pending'", [e.id])).rowCount) return bad(res, 'An extension request is already waiting for the administrator.', 409);
+  await q('INSERT INTO notice_requests (emp_id, requested_by, requested_kind, old_date, new_date, reason) VALUES ($1,$2,$3,$4,$5,$6)', [e.id, req.staff.name + ' (' + req.staff.email + ')', 'staff', e.last_working_day, b.new_date, reason]);
+  await require('./notify').admins('Extension requested: ' + e.employee_name, req.staff.name + ' asks to move the last working day to ' + b.new_date.split('-').reverse().join('-') + '. ' + reason, '#/exit/' + e.id);
+  res.json({ ok: true });
+}));
+staff.use('/offers', hrOnly, (req, res, next) => need(req.method === 'GET' ? 'view' : 'edit')(req, res, next), require('./offers').makeRouter({ staff: true }));
 const deptRequest = async (req, res) => {
   const rows = (await q(REQ_SQL + ' WHERE r.id = $1 AND EXISTS (SELECT 1 FROM request_approvals a WHERE a.request_id = r.id AND a.dept_id = $2)', [req.params.id, req.dept.id])).rows;
   if (!rows[0]) { bad(res, 'Application not found.', 404); return null; } return rows[0];
