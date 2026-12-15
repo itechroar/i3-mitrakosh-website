@@ -561,6 +561,7 @@ async function seedDefaults() {
   return true;
 }
 async function verify(code) {
+  if (/^I3C-/i.test(String(code || '').trim())) return require('./idcard').verifyCard(code);
   const m = /^NMV-(\d{6})-([0-9A-F]{6})$/.exec(String(code || '').trim().toUpperCase());
   if (!m || vcode(parseInt(m[1], 10)) !== m[0]) return { found: false };
   const r = (await q("SELECT r.*, c.employee_name FROM doc_requests r JOIN exit_case c ON c.id = r.emp_id WHERE r.id = $1", [parseInt(m[1], 10)])).rows[0];

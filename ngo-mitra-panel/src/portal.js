@@ -7,6 +7,7 @@ const fs = require('fs');
 const { q } = require('./db');
 const { wrap, clean } = require('./util');
 const EX = require('./exitdocs');
+const IDC = require('./idcard');
 
 const router = express.Router();
 const bad = (res, msg, code = 400, extra) => res.status(code).json({ error: msg, ...(extra || {}) });
@@ -17,11 +18,19 @@ const inviteLimit = lim(Number(process.env.PORTAL_INVITE_LIMIT || 120), 15 * 60 
 const DUMMY = bcrypt.hashSync('not-a-real-password', 10);
 const dateOrNull = (v) => (EX.isDate(v) ? v : null);
 
-function pwError(p) {
+const COMMON = ['password', 'welcome', 'qwerty', 'letmein', 'admin', 'iloveyou', 'abc123', '123456', 'changeme', 'mitrakosh'];
+// ctx: names and numbers the password must not contain (the employee's own name, ID, email).
+function pwError(p, ctx) {
   p = String(p || '');
   if (p.length < 10) return 'Use at least 10 characters.';
   if (p.length > 100) return 'Use 100 characters or fewer.';
-  if (!/[A-Za-z]/.test(p) || !/\d/.test(p)) return 'Include at least one letter and one number.';
+  if (!/[a-z]/.test(p) || !/[A-Z]/.test(p) || !/\d/.test(p)) return 'Use a mix of upper case and lower case letters and at least one number.';
+  if (/\s/.test(p)) return 'Do not use spaces.';
+  if (/(.)\1{3,}/.test(p)) return 'Do not repeat the same character four or more times.';
+  const low = p.toLowerCase();
+  if (COMMON.some((w) => low.includes(w))) return 'This password is too easy to guess. Choose something less common.';
+  const bits = (ctx || []).map((x) => String(x || '').toLowerCase()).flatMap((x) => x.split(/[\s@._-]+/)).filter((x) => x.length >= 4);
+  if (bits.some((b) => low.includes(b))) return 'Do not use your name, ID number or email inside the password.';
   return '';
 }
 
@@ -42,7 +51,7 @@ router.get('/invite/:token', inviteLimit, wrap(async (req, res) => {
   if (!r) return bad(res, GONE, 410);
   const v = r.reg || {};
   // The name and code are set by HR and stay fixed.
-  res.json({ employee: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company }, expires_at: r.invite_expires, form: EX.SECTIONS, values: { ...v, employee_name: r.employee_name || v.employee_name || '', employee_id: r.employee_id || v.employee_id || '', designation: v.designation || r.designation || '', company: v.company || r.company || '' }, locked: { employee_name: !!r.employee_name, employee_id: !!r.employee_id } });
+  res.json({ uploads: IDC.status(r), upload_rules: IDC.rules(), employee: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company }, expires_at: r.invite_expires, form: EX.SECTIONS, values: { ...v, employee_name: r.employee_name || v.employee_name || '', employee_id: r.employee_id || v.employee_id || '', designation: v.designation || r.designation || '', company: v.company || r.company || '' }, locked: { employee_name: !!r.employee_name, employee_id: !!r.employee_id } });
 }));
 
 function mergeValues(r, body) {
@@ -63,7 +72,9 @@ router.post('/invite/:token/submit', inviteLimit, wrap(async (req, res) => {
   if (!r) return bad(res, GONE, 410);
   const v = mergeValues(r, req.body);
   const errors = EX.validate(v);
-  const pe = pwError((req.body || {}).password);
+  const pe = pwError((req.body || {}).password, [r.employee_name, r.employee_id, v.personal_email, v.work_email]);
+  if (!r.photo_file) errors.photo = 'Upload your photo.';
+  if (!r.signature_file) errors.signature = 'Upload your signature.';
   if (pe) errors.password = pe;
   else if ((req.body || {}).password !== (req.body || {}).confirm) errors.confirm = 'The two passwords do not match.';
   if (Object.keys(errors).length) return res.status(422).json({ error: 'Fix ' + Object.keys(errors).length + ' field' + (Object.keys(errors).length === 1 ? '' : 's') + ' before submitting.', errors });
@@ -79,16 +90,31 @@ router.post('/invite/:token/submit', inviteLimit, wrap(async (req, res) => {
   res.json({ ok: true, registration_no: no, id_no: idn });
 }));
 
+IDC.mountInvite(router, inviteLimit, inviteRow, GONE);
+
 // ---- sign in
+// Five wrong passwords in a row lock the account for 15 minutes. The message is the same whether the
+// ID does not exist, the password is wrong or the account is locked, so it cannot be used to find IDs.
+const MAX_FAILS = Number(process.env.PORTAL_MAX_FAILS || 5), LOCK_MIN = 15;
+const NOPE = 'The ID number or password is not right. After 5 wrong tries the account is locked for 15 minutes.';
 router.post('/login', loginLimit, wrap(async (req, res) => {
-  const id = clean((req.body || {}).id, 40).trim(), pw = String((req.body || {}).password || '').slice(0, 100);
-  const r = id ? (await q("SELECT * FROM exit_case WHERE lower(id_no) = lower($1) AND id_no <> '' AND account_status <> 'none'", [id])).rows[0] : null;
+  const body = req.body || {};
+  if (typeof body.id !== 'string' || typeof body.password !== 'string') return bad(res, NOPE, 401);
+  const id = clean(body.id, 40).trim(), pw = body.password.slice(0, 100);
+  const r = /^[A-Za-z0-9-]{3,40}$/.test(id) ? (await q("SELECT * FROM exit_case WHERE lower(id_no) = lower($1) AND id_no <> '' AND account_status <> 'none'", [id])).rows[0] : null;
   const okPw = await bcrypt.compare(pw, r && r.pw_hash ? r.pw_hash : DUMMY);
-  if (!r || !okPw) return bad(res, 'The ID number or password is not right.', 401);
+  const locked = r && r.locked_until && new Date(r.locked_until) > new Date();
+  if (!r || locked || !okPw) {
+    if (r && !locked && !okPw) {
+      const n = (await q('UPDATE exit_case SET login_fails = login_fails + 1 WHERE id = $1 RETURNING login_fails', [r.id])).rows[0].login_fails;
+      if (n >= MAX_FAILS) { await q("UPDATE exit_case SET locked_until = now() + interval '" + LOCK_MIN + " minutes', login_fails = 0 WHERE id = $1", [r.id]); await q("INSERT INTO audit_log (user_email, action, detail) VALUES ('employee', 'employee account locked', $1)", [r.id_no + ' after repeated wrong passwords']); }
+    }
+    return bad(res, NOPE, 401);
+  }
   if (r.account_status !== 'active') return bad(res, 'Your account is suspended. Please contact HR.', 403, { suspended: true });
   await new Promise((ok, no) => req.session.regenerate((e) => (e ? no(e) : ok())));
   req.session.empId = r.id;
-  await q('UPDATE exit_case SET last_portal_login = now() WHERE id = $1', [r.id]);
+  await q('UPDATE exit_case SET last_portal_login = now(), login_fails = 0, locked_until = NULL WHERE id = $1', [r.id]);
   res.json({ ok: true });
 }));
 router.post('/logout', (req, res) => { req.session.destroy(() => { res.clearCookie('nmemp'); res.json({ ok: true }); }); });
@@ -115,7 +141,7 @@ router.get('/me', me, wrap(async (req, res) => {
   res.json({
     locked: true,
     case: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company, joining_date: r.joining_date || '', resignation_date: r.resignation_date || '', last_working_day: r.last_working_day || '' },
-    numbers: { registration: r.reg_no, id: r.id_no }, submitted_at: r.submitted_at, tenure: EX.tenure(r.joining_date || '', r.last_working_day || null),
+    numbers: { registration: r.reg_no, id: r.id_no }, account: { last_login: r.last_portal_login, pw_changed_at: r.pw_changed_at }, uploads: IDC.status(r), submitted_at: r.submitted_at, tenure: EX.tenure(r.joining_date || '', r.last_working_day || null),
     form: EX.SECTIONS, values: reg, groups: EX.EMPFILE_GROUPS, items, clearance,
   });
 }));
@@ -125,6 +151,21 @@ router.get('/file/:key', me, wrap(async (req, res) => {
   res.set({ 'Content-Type': x.mime, 'Content-Disposition': 'inline; filename="' + x.file_name.replace(/"/g, '') + '"', 'X-Content-Type-Options': 'nosniff' });
   res.sendFile(path.join(EMP_DIR, path.basename(x.stored_name)));
 }));
+router.post('/change-password', loginLimit, me, wrap(async (req, res) => {
+  const b = req.body || {}, r = req.emp;
+  if (typeof b.current !== 'string' || typeof b.next !== 'string') return bad(res, 'Enter your current and new password.');
+  if (!(await bcrypt.compare(b.current.slice(0, 100), r.pw_hash || DUMMY))) return bad(res, 'Your current password is not right.', 403);
+  const pe = pwError(b.next, [r.employee_name, r.employee_id, r.id_no, (r.reg || {}).personal_email, (r.reg || {}).work_email]);
+  if (pe) return bad(res, pe, 422);
+  if (b.next !== b.confirm) return bad(res, 'The two new passwords do not match.', 422);
+  if (await bcrypt.compare(b.next, r.pw_hash || DUMMY)) return bad(res, 'Choose a password you have not used just now.', 422);
+  await q('UPDATE exit_case SET pw_hash = $1, pw_changed_at = now(), login_fails = 0, locked_until = NULL WHERE id = $2', [await bcrypt.hash(b.next, 10), r.id]);
+  // sign out every other session of this account
+  try { await q("DELETE FROM session WHERE sess::jsonb ->> 'empId' = $1 AND sid <> $2", [String(r.id), req.sessionID]); } catch (e) {}
+  await q("INSERT INTO audit_log (user_email, action, detail) VALUES ('employee', 'employee changed password', $1)", [r.id_no]);
+  res.json({ ok: true });
+}));
+IDC.mountPortal(router, me);
 require('./workflow').mountPortal(router, me);
 router.use((req, res) => bad(res, 'Not found.', 404));
 router.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Something went wrong on the server.' }); });

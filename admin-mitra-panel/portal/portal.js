@@ -43,6 +43,42 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
   }
   function printPage() { window.print(); }
 
+
+  // ---------- photo and signature upload (checks here are for speed; the server checks again)
+  function uploadBox(kind, o) {
+    var rule = o.rules[kind], has = !!o.has, sz = rule.maxBytes >= 1048576 ? (rule.maxBytes / 1048576) + ' MB' : Math.round(rule.maxBytes / 1024) + ' KB';
+    var err = h('span', { 'class': 'ferr', role: 'alert' }), stat = h('small', { 'class': 'fhint' }), img = h('img', { alt: kind === 'photo' ? 'Your photo' : 'Your signature' }), prev = h('div', { 'class': 'upl-prev ' + kind }, img);
+    var fi = h('input', { type: 'file', accept: 'image/png,image/jpeg', id: 'f-' + kind, 'aria-describedby': 'h-' + kind }), btn = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { fi.click(); } });
+    fi.style.display = 'none';
+    function show() { prev.className = 'upl-prev ' + kind + (has ? ' has' : ''); btn.textContent = has ? 'Replace ' + kind : 'Choose ' + kind; if (has) img.src = o.get + (o.get.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(); else img.removeAttribute('src'); }
+    function setErr(m) { err.textContent = m || ''; fld.classList.toggle('bad', !!m); }
+    function dims(file) { return new Promise(function (ok) { var u = URL.createObjectURL(file), i = new Image(); i.onload = function () { URL.revokeObjectURL(u); ok({ w: i.naturalWidth, h: i.naturalHeight }); }; i.onerror = function () { URL.revokeObjectURL(u); ok(null); }; i.src = u; }); }
+    function precheck(f) {
+      if (['image/png', 'image/jpeg'].indexOf(f.type) < 0) return Promise.resolve('Choose a JPEG or PNG picture.');
+      if (f.size > rule.maxBytes) return Promise.resolve('The file is larger than ' + sz + '.');
+      if (f.size < rule.minBytes) return Promise.resolve('The file is too small. Use a clearer picture of at least ' + Math.round(rule.minBytes / 1024) + ' KB.');
+      return dims(f).then(function (d) {
+        if (!d) return 'This file could not be read as a picture.';
+        if (d.w < rule.minW || d.h < rule.minH) return 'The picture is ' + d.w + ' x ' + d.h + ' px. It must be at least ' + rule.minW + ' x ' + rule.minH + '.';
+        var r = d.w / d.h; if (r < rule.ratio[0] || r > rule.ratio[1]) return kind === 'photo' ? 'The photo must be portrait, about 4:5 (35 x 45 mm). Crop it and try again.' : 'The signature must be a wide picture, between 3:2 and 6:1. Crop it close to the signature.';
+        return '';
+      });
+    }
+    fi.addEventListener('change', function () {
+      var f = fi.files[0]; if (!f) return; setErr(''); btn.disabled = true; stat.textContent = 'Checking';
+      precheck(f).then(function (m) {
+        if (m) { btn.disabled = false; stat.textContent = ''; fi.value = ''; setErr(m); return; }
+        var fd = new FormData(); fd.append('file', f);
+        return fetch(o.post, { method: 'POST', body: fd, credentials: 'same-origin' }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'The upload failed.'); return j; }); })
+          .then(function () { has = true; btn.disabled = false; stat.textContent = ''; show(); if (o.done) o.done(); toast(kind === 'photo' ? 'Photo uploaded' : 'Signature uploaded'); })
+          .catch(function (e) { btn.disabled = false; stat.textContent = ''; fi.value = ''; setErr(e.message); });
+      });
+    });
+    var fld = h('div', { 'class': 'fld upl' }, h('label', { 'for': 'f-' + kind }, kind === 'photo' ? 'Passport-size photo' : 'Signature', h('i', { 'class': 'req', 'aria-hidden': 'true' }, ' *')), prev, h('div', { 'class': 'upl-ctl' }, btn, fi, stat), h('small', { 'class': 'fhint', id: 'h-' + kind }, rule.help), err);
+    show();
+    return { node: fld, setError: setErr, has: function () { return has; } };
+  }
+
   // ---------- sign in
   function loginView(note) {
     var id = h('input', { type: 'text', autocomplete: 'username', required: true, placeholder: 'AM-EMP-001001', 'aria-label': 'ID number', spellcheck: 'false' });
@@ -104,22 +140,29 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
         });
         wrap.appendChild(h('section', { 'class': 'card fsec', id: 'sec-' + si }, h('div', { 'class': 'fhead' }, h('span', { 'class': 'fno' }, String.fromCharCode(65 + si)), h('div', null, h('h2', null, sec.title), h('p', null, sec.desc))), grid));
       });
+      // photo and signature
+      var ups = { photo: uploadBox('photo', { rules: inv.upload_rules, has: inv.uploads && inv.uploads.photo, get: '/api/portal/invite/' + encodeURIComponent(token) + '/photo', post: '/api/portal/invite/' + encodeURIComponent(token) + '/photo' }),
+        signature: uploadBox('signature', { rules: inv.upload_rules, has: inv.uploads && inv.uploads.signature, get: '/api/portal/invite/' + encodeURIComponent(token) + '/signature', post: '/api/portal/invite/' + encodeURIComponent(token) + '/signature' }) };
+      wrap.appendChild(h('section', { 'class': 'card fsec', id: 'sec-' + inv.form.length }, h('div', { 'class': 'fhead' }, h('span', { 'class': 'fno' }, String.fromCharCode(65 + inv.form.length)), h('div', null, h('h2', null, 'Photo and signature'), h('p', null, 'Printed on your ID card. Use a recent, clear, unedited picture. They cannot be changed after the card is published.'))),
+        h('div', { 'class': 'fgrid' }, ups.photo.node, ups.signature.node)));
       // password
       var pw = h('input', { type: 'password', id: 'f-password', autocomplete: 'new-password', maxlength: 100 }), pw2 = h('input', { type: 'password', id: 'f-confirm', autocomplete: 'new-password', maxlength: 100 });
       inputs.password = pw; inputs.confirm = pw2; pw.addEventListener('input', refresh); pw2.addEventListener('input', refresh);
-      wrap.appendChild(h('section', { 'class': 'card fsec', id: 'sec-' + inv.form.length }, h('div', { 'class': 'fhead' }, h('span', { 'class': 'fno' }, String.fromCharCode(65 + inv.form.length)), h('div', null, h('h2', null, 'Create your password'), h('p', null, 'You will sign in to the portal with your ID number and this password.'))),
+      wrap.appendChild(h('section', { 'class': 'card fsec', id: 'sec-' + (inv.form.length + 1) }, h('div', { 'class': 'fhead' }, h('span', { 'class': 'fno' }, String.fromCharCode(66 + inv.form.length)), h('div', null, h('h2', null, 'Create your password'), h('p', null, 'You will sign in to the portal with your ID number and this password.'))),
         h('div', { 'class': 'fgrid' },
-          h('div', { 'class': 'fld' }, h('label', { 'for': 'f-password' }, 'Password', h('i', { 'class': 'req' }, ' *')), pw, h('small', { 'class': 'fhint' }, 'At least 10 characters with a letter and a number.'), h('span', { 'class': 'ferr', role: 'alert' })),
+          h('div', { 'class': 'fld' }, h('label', { 'for': 'f-password' }, 'Password', h('i', { 'class': 'req' }, ' *')), pw, h('small', { 'class': 'fhint' }, 'At least 10 characters with upper case, lower case and a number. Do not use your name or ID.'), h('span', { 'class': 'ferr', role: 'alert' })),
           h('div', { 'class': 'fld' }, h('label', { 'for': 'f-confirm' }, 'Confirm password', h('i', { 'class': 'req' }, ' *')), pw2, h('span', { 'class': 'ferr', role: 'alert' })))));
       var draftBtn = h('button', { 'class': 'sec', type: 'button', onclick: function () { draftBtn.disabled = true; api('PUT', '/invite/' + encodeURIComponent(token) + '/draft', { values: readAll() }).then(function () { draftBtn.disabled = false; toast('Draft saved. You can come back to this link.'); }).catch(function (e) { draftBtn.disabled = false; toast(e.message, true); }); } }, 'Save draft');
       var sub = h('button', { type: 'button', onclick: function () {
+        var miss = ['photo', 'signature'].filter(function (k) { return !ups[k].has(); });
+        if (miss.length) { miss.forEach(function (k) { ups[k].setError(k === 'photo' ? 'Upload your photo.' : 'Upload your signature.'); }); ups[miss[0]].node.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Upload your ' + miss.join(' and ') + ' first.', true); return; }
         sub.disabled = true;
         api('POST', '/invite/' + encodeURIComponent(token) + '/submit', { values: readAll(), password: pw.value, confirm: pw2.value }).then(function (r) { done(r); })
-          .catch(function (e) { sub.disabled = false; if (e.data && e.data.errors) { showErrors(e.data.errors); toast(e.message, true); } else { toast(e.message, true); if (e.status === 410) location.reload(); } });
+          .catch(function (e) { sub.disabled = false; if (e.data && e.data.errors) { showErrors(e.data.errors); ['photo', 'signature'].forEach(function (k) { if (e.data.errors[k]) ups[k].setError(e.data.errors[k]); }); toast(e.message, true); } else { toast(e.message, true); if (e.status === 410) location.reload(); } });
       } }, 'Submit registration');
       root.appendChild(h('div', { 'class': 'preg-h' }, h('div', { 'class': 'lg' }, 'AM'), h('div', null, h('h1', { style: 'margin:0' }, 'Exit registration'), h('p', { 'class': 'sub', style: 'margin:0' }, inv.employee.company || 'Admin Mitra Services Private Limited'))));
       root.appendChild(h('div', { 'class': 'banner' }, xicon('M12 8v5M12 17h.01M3 12a9 9 0 1018 0 9 9 0 00-18 0', 18), h('div', null, h('b', null, 'Hello ' + (inv.employee.name || '') + ', please complete every required field'), h('span', null, 'Once you submit, your registration is locked. Only HR can change it afterwards. This link works until ' + dshort(inv.expires_at) + '.'))));
-      var titles = inv.form.map(function (x) { return x.title; }).concat(['Create your password']);
+      var titles = inv.form.map(function (x) { return x.title; }).concat(['Photo and signature', 'Create your password']);
       var side = h('nav', { 'class': 'rnav', 'aria-label': 'Form sections' }, titles.map(function (t, i) { var a = h('a', { href: '#/register/' + token, onclick: function (e) { e.preventDefault(); var el = document.getElementById('sec-' + i); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, h('span', { 'class': 'rn' }, String.fromCharCode(65 + i)), h('span', null, t, h('small', null, '')));
         navItems.push(a); return a; }));
       root.appendChild(h('div', { 'class': 'rbar', 'aria-hidden': 'true' }, h('i')));
@@ -137,7 +180,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
   }
 
   // ---------- dashboard (read only)
-  var TABS = [['overview', 'Overview'], ['registration', 'My registration'], ['documents', 'Documents'], ['clearance', 'Clearance'], ['applications', 'Applications']];
+  var TABS = [['overview', 'Overview'], ['registration', 'My registration'], ['documents', 'Documents'], ['clearance', 'Clearance'], ['idcard', 'ID card'], ['applications', 'Applications'], ['account', 'Account']];
   function dashboard(tab) {
     tab = TABS.some(function (t) { return t[0] === tab; }) ? tab : 'overview';
     var root = h('div'), d;
@@ -161,7 +204,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       w.appendChild(h('nav', { 'class': 'xtabs noprint', 'aria-label': 'Sections' }, TABS.map(function (t) {
         var meta = t[0] === 'documents' ? s.rel + ' released' : t[0] === 'clearance' ? s.cl + '/' + d.clearance.length : '';
         return h('a', { href: '#/dashboard/' + t[0], 'class': t[0] === tab ? 'on' : '', 'aria-current': t[0] === tab ? 'page' : null }, t[1], meta ? h('span', { 'class': 'pill' }, meta) : null); })));
-      w.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : tab === 'applications' ? applications() : overview(s));
+      w.appendChild(tab === 'registration' ? registration() : tab === 'documents' ? documents() : tab === 'clearance' ? clearance() : tab === 'applications' ? applications() : tab === 'idcard' ? idcard() : tab === 'account' ? account() : overview(s));
       w.appendChild(h('p', { 'class': 'pfooter noprint' }, (d.case.company || 'Admin Mitra') + ' · Employee exit portal · This page is read only.'));
       root.appendChild(w);
     }
@@ -190,6 +233,46 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function help() {
       var hr = d.values.hr_contact;
       return h('div', { 'class': 'card phelp' }, h('div', null, h('b', null, 'Need to correct something or ask a question?'), h('small', null, 'Your records are locked. HR can update them for you.' + (hr ? ' Contact: ' + hr : ''))), h('div', { 'class': 'pids2' }, h('span', null, 'Quote your ID number'), h('b', null, d.numbers.id)));
+    }
+    function idcard() {
+      var out = h('div', null), pageEl = h('div', { 'class': 'card' }, h('h2', null, 'ID card'), out);
+      function load() {
+        clear(out); out.appendChild(h('p', { 'class': 'sub' }, 'Loading'));
+        api('GET', '/idcard').then(function (r) { clear(out); draw(r); }).catch(function (e) { clear(out); out.appendChild(h('p', { 'class': 'perr' }, e.message)); });
+      }
+      function files(r) {
+        var box = h('div', { 'class': 'upl-row' });
+        if (!r.can_replace) { box.appendChild(h('p', { 'class': 'sub' }, 'Your photo and signature are locked while the card is published. Ask HR to withdraw the card if something is wrong.')); return box; }
+        box.appendChild(uploadBox('photo', { rules: r.rules, has: r.uploads.photo, get: '/api/portal/idcard/photo', post: '/api/portal/idcard/photo', done: load }).node);
+        box.appendChild(uploadBox('signature', { rules: r.rules, has: r.uploads.signature, get: '/api/portal/idcard/signature', post: '/api/portal/idcard/signature', done: load }).node);
+        return box;
+      }
+      function draw(r) {
+        if (r.state === 'published') {
+          var c = r.card, o = { photo: '/api/portal/idcard/photo?t=' + (r.uploads.photo_meta ? r.uploads.photo_meta.at : ''), signature: '/api/portal/idcard/signature?t=' + (r.uploads.signature_meta ? r.uploads.signature_meta.at : '') };
+          out.appendChild(h('p', { 'class': 'sub' }, 'Approved by HR on ' + dshort(c.approved_at) + '. Card number ' + c.card_no + '. ' + (c.expired ? 'This card expired on ' + dshort(c.valid_until) + '.' : 'Valid until ' + dshort(c.valid_until) + '.')));
+          out.appendChild(window.I3Card.pair(c, o));
+          out.appendChild(h('div', { 'class': 'xbtns noprint', style: 'margin-top:14px' }, h('button', { type: 'button', onclick: function () { window.I3Card.print(c, o); } }, 'Print both sides'),
+            h('a', { 'class': 'btn sec', href: '/verify/?c=' + encodeURIComponent(c.verify_code), target: '_blank', rel: 'noopener' }, 'Check verification page')));
+          return;
+        }
+        var msg = { none: 'HR has not prepared your ID card yet. It appears here as soon as it is approved.', draft: 'Your ID card is ready and waiting for approval. It appears here as soon as HR approves it.', returned: 'HR sent your ID card back. Fix the point below, then it goes for approval again.', revoked: 'Your earlier ID card was withdrawn. HR will issue a new one.' }[r.state] || '';
+        out.appendChild(h('p', { 'class': 'sub' }, msg));
+        if (r.note) out.appendChild(h('div', { 'class': 'pnx bad' }, h('span', { 'class': 'pnd' }), h('div', null, h('b', null, 'HR note'), h('p', null, r.note))));
+        out.appendChild(h('h3', null, 'Your photo and signature')); out.appendChild(files(r));
+      }
+      load(); return pageEl;
+    }
+    function account() {
+      var cur = h('input', { type: 'password', autocomplete: 'current-password', maxlength: 100, id: 'cp-cur' }), nw = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 100, id: 'cp-new' }), cf = h('input', { type: 'password', autocomplete: 'new-password', maxlength: 100, id: 'cp-cf' });
+      var err = h('div', { 'class': 'perr', role: 'alert', hidden: true }), btn = h('button', { type: 'submit' }, 'Change password');
+      var f = h('form', { 'class': 'pform', style: 'max-width:420px', onsubmit: function (e) {
+        e.preventDefault(); err.hidden = true; btn.disabled = true;
+        api('POST', '/change-password', { current: cur.value, next: nw.value, confirm: cf.value }).then(function () { btn.disabled = false; cur.value = nw.value = cf.value = ''; toast('Password changed. Other devices were signed out.'); })
+          .catch(function (x) { btn.disabled = false; err.textContent = x.message; err.hidden = false; });
+      } }, h('label', { 'for': 'cp-cur' }, 'Current password'), cur, h('label', { 'for': 'cp-new' }, 'New password'), nw, h('small', { 'class': 'fhint' }, 'At least 10 characters with upper case, lower case and a number. Do not use your name or ID.'), h('label', { 'for': 'cp-cf' }, 'Confirm new password'), cf, err, btn);
+      var a = d.account || {};
+      return h('div', { 'class': 'card' }, h('h2', null, 'Account and security'), h('p', { 'class': 'sub' }, 'ID number ' + d.numbers.id + '. Last sign-in: ' + (a.last_login ? new Date(a.last_login).toLocaleString() : 'this is your first visit') + (a.pw_changed_at ? '. Password changed on ' + dshort(a.pw_changed_at) : '') + '.'), f);
     }
     function overview(s) {
       var n = d.numbers, c = d.case, pct = s.total ? Math.round(s.taken * 100 / s.total) : 0;

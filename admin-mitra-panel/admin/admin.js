@@ -4,7 +4,7 @@
   var state = { user: null, csrf: '', newCount: 0 };
   // What the signed-in role may do. The server checks every request too; this only hides what would be refused.
   function can(p) { var ps = (state.user && state.user.perms) || []; return ps.indexOf('*') > -1 || ps.indexOf(p) > -1; }
-  var NAVP = { inbox: 'requests.view', pages: 'pages.view', seo: 'seo.view', company: 'company.view', media: 'media.view', design: 'design.edit', exit: 'exit.view', apps: 'apps.view', depts: 'depts.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', activity: 'activity.view' };
+  var NAVP = { inbox: 'requests.view', pages: 'pages.view', seo: 'seo.view', company: 'company.view', media: 'media.view', design: 'design.edit', exit: 'exit.view', idcards: 'idcards.view', apps: 'apps.view', depts: 'depts.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', activity: 'activity.view' };
   function allowed(route) { return !NAVP[route] || can(NAVP[route]) || (route === 'roles' && can('users.manage')); }
   function lock(el, why) {
     function dis() { el.querySelectorAll('input,textarea,select,button').forEach(function (b) { if (b.closest('.tabs') || b.closest('.plist') || b.hasAttribute('data-keep') || b.closest('.modal')) return; b.disabled = true; }); }
@@ -96,9 +96,9 @@
   }
 
   // ---------- shell
-  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
+  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', idcards: 'M3 6h18v12H3zM7 10h4v4H7zM14 10h4M14 14h3', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
   function icon(d, size) { var w = document.createElement('span'); w.style.display = 'inline-flex'; w.innerHTML = '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; return w.firstChild; }
-  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['roles', 'Roles and access', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
+  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['idcards', 'ID cards', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['roles', 'Roles and access', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
   function shell(route, content) {
     var nav = h('nav', { 'aria-label': 'Admin' });
     NAV.forEach(function (n) {
@@ -1366,6 +1366,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
     else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList(parts[1]);
+    else if (route === 'idcards') view = I3IdAdmin.view({ h: h, api: api, toast: toast, fail: fail, modal: modal, confirmBox: confirmBox, can: can, clear: clear });
     else if (route === 'depts') view = depts();
     else if (route === 'apps') view = applications();
     else if (route === 'activity') view = activity();

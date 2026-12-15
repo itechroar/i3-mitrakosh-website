@@ -255,3 +255,35 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS notifications_aud_idx ON notifications (aud, aud_id, is_read, created_at DESC);
+
+-- ---- ID cards: photo and signature on the registration, and the card itself
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS photo_file TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS photo_mime TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS photo_meta JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS signature_file TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS signature_mime TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS signature_meta JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS login_fails INT NOT NULL DEFAULT 0;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS pw_changed_at TIMESTAMPTZ;
+CREATE SEQUENCE IF NOT EXISTS idcard_seq START 1001;
+CREATE TABLE IF NOT EXISTS id_cards (
+  id SERIAL PRIMARY KEY,
+  emp_id INT NOT NULL UNIQUE REFERENCES exit_case(id) ON DELETE CASCADE,
+  template TEXT NOT NULL DEFAULT 'corporate',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','returned','revoked')),
+  card_no TEXT NOT NULL UNIQUE,
+  verify_code TEXT NOT NULL UNIQUE,
+  data JSONB NOT NULL DEFAULT '{}',
+  issued_on DATE,
+  valid_until DATE,
+  note TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT '',
+  approved_by TEXT NOT NULL DEFAULT '',
+  approved_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS id_cards_status_idx ON id_cards (status);
+INSERT INTO settings (key, value) VALUES ('idcard_template', 'corporate') ON CONFLICT (key) DO NOTHING;

@@ -39,6 +39,7 @@ def clone(slug, outroot):
                  ("'Common questions'", repr(b['h2'])), (">Common questions<", ">" + b['h2'] + "<"), ("after_heading: 'Services'", "after_heading: " + repr(b['h1'])), (">Services<", ">" + b['h1'] + "<"),
                  ("info@example.com", b['email']), ("'Request a quote'", repr(b['cta'])), ("r.text.includes('Sora')", "r.text.includes('" + b['font'] + "')"), ("title: 'Services' }, 'a'); ok('existing", "title: '" + b['exist'] + "' }, 'a'); ok('existing"), ("const want = [heads[1], heads[0], ...heads.slice(2)];", "const want = [heads[2], heads[1], heads[0], ...heads.slice(3)];"), ("pos(r.text, heads[1]) > -1 && pos(r.text, heads[1]) < pos(r.text, heads[0])", "pos(r.text, heads[2]) > -1 && pos(r.text, heads[2]) < pos(r.text, heads[1])"), ("i3-2001", b['pre'].lower() + "-2001"), (" && !r.text.includes(heroTitle));", ");"), ("+91 00000 00000", b['phone'])]:
         t = t.replace(a, c)
+    t = t.replace("r.text.includes('services.html') && !r.text.includes('404.html')", "r.text.includes('about.html') && !r.text.includes('404.html')")
     t = t.replace("r.text.includes('fonts/fonts.css')", "r.text.includes('fonts.css')").replace("!r.text.includes('brand-colours') && r.text.includes('" + b['font'] + "')", "!r.text.includes('brand-colours') && r.text.includes('fonts.css')")
     open(sm, 'w').write(t)
     # default colour palette for the admin, portals and verify pages

@@ -36,6 +36,13 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   }
   async function login(who, email, pw) { const r = await call('POST', '/api/admin/login', { email, password: pw }, who); if (r.json && r.json.csrf) jar[who + 'csrf'] = r.json.csrf; return r; }
 
+
+  // ---- small image makers for the photo and signature tests
+  const zlib = require('zlib');
+  const crc = (b) => { let c, t = crc.t || (crc.t = Array.from({ length: 256 }, (_, n) => { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; })); let x = 0xffffffff; for (const v of b) x = t[(x ^ v) & 255] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const mkpng = (w, h) => { const raw = Buffer.alloc((w + 1) * h); for (let y = 0; y < h; y++) { raw[y * (w + 1)] = 0; require('crypto').randomFillSync(raw, y * (w + 1) + 1, w); } const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 0; return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 0 })), chunk('IEND', Buffer.alloc(0))]); };
+  const upf = (url, buf, who, type = 'image/png', name = 'x.png') => { const fd = new FormData(); fd.append('file', new Blob([buf], { type }), name); return call('POST', url, fd, who, { raw: true }); };
   const pos = (text, head) => text.search(new RegExp('<h[12][^>]*>' + head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   async function solve() {
     const c = await call('GET', '/api/challenge', null, 'cap');
@@ -167,7 +174,7 @@ const ok = (name, cond, extra) => { if (cond) console.log('  ok   ' + name); els
   r = await call('GET', '/'); ok('footer link added', r.text.includes('href="our-partners.html"'));
   r = await call('POST', '/api/admin/sections', { page: 'our-partners.html', kind: 'cards', heading: 'Partner list <i>', items: [{ title: 'Acme', text: 'Hosting partner' }] }, 'e'); ok('section on new page', r.status === 200);
   r = await call('GET', '/our-partners.html'); ok('new page shows its section (escaped)', r.text.includes('Partner list &lt;i&gt;') && r.text.includes('Acme') && !r.text.includes('Using this website'));
-  r = await call('GET', '/sitemap.xml'); ok('sitemap lists new page', r.text.includes('our-partners.html') && r.text.includes('services.html') && !r.text.includes('404.html'));
+  r = await call('GET', '/sitemap.xml'); ok('sitemap lists new page', r.text.includes('our-partners.html') && r.text.includes('about.html') && !r.text.includes('404.html'));
   r = await call('GET', '/robots.txt'); ok('robots keeps admin out', r.text.includes('Disallow: /admin/'));
   r = await call('GET', '/api/admin/pages/our-partners.html', null, 'a'); ok('admin sees new page', r.json.custom && r.json.customs.length === 1);
   r = await call('PUT', '/api/admin/custom-pages/our-partners', { title: 'Our partners', published: false }, 'a');
@@ -368,6 +375,19 @@ console.log('Privacy requests');
   r = await call('GET', '/api/portal/invite/' + tok, null, 'emp'); ok('link opens without signing in and prefills', r.status === 200 && r.json.employee.name === 'Neha Verma' && r.json.values.personal_email === 'neha@example.com' && r.json.locked.employee_id === true && r.json.form.length > 3);
   r = await call('GET', '/api/portal/invite/not-a-real-token-not-a-real-token', null, 'emp'); ok('bad link refused', r.status === 410);
   r = await call('PUT', '/api/portal/invite/' + tok + '/draft', { values: { personal_mobile: '9876500000' } }, 'emp'); ok('draft saved through link', r.status === 200);
+  // photo and signature on the registration
+  r = await upf('/api/portal/invite/' + tok + '/photo', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'.repeat(400)), 'emp', 'image/png'); ok('fake picture refused (not a real PNG or JPEG)', r.status === 422);
+  r = await upf('/api/portal/invite/' + tok + '/photo', mkpng(100, 130), 'emp'); ok('photo that is too small refused', r.status === 422 && /at least|too small/.test(r.json.error), r.text.slice(0, 100));
+  r = await upf('/api/portal/invite/' + tok + '/photo', mkpng(900, 500), 'emp'); ok('landscape photo refused', r.status === 422 && /portrait|4:5/.test(r.json.error), r.text.slice(0, 100));
+  r = await upf('/api/portal/invite/' + tok + '/photo', Buffer.from('GIF89a' + 'x'.repeat(30000)), 'emp', 'image/gif', 'a.gif'); ok('GIF refused', r.status === 400 || r.status === 422);
+  r = await upf('/api/portal/invite/' + tok + '/signature', mkpng(300, 300), 'emp'); ok('square signature refused', r.status === 422);
+  r = await upf('/api/portal/invite/bad-token-bad-token-bad-token/photo', mkpng(320, 400), 'emp'); ok('upload needs a valid link', r.status === 410);
+  r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma' }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); ok('submit refused without photo and signature', r.status === 422 && !!r.json.errors.photo && !!r.json.errors.signature);
+  r = await upf('/api/portal/invite/' + tok + '/photo', mkpng(320, 400), 'emp'); ok('valid photo accepted', r.status === 200 && r.json.meta.w === 320, r.text.slice(0, 100));
+  r = await upf('/api/portal/invite/' + tok + '/signature', mkpng(400, 120), 'emp'); ok('valid signature accepted', r.status === 200);
+  r = await call('GET', '/api/portal/invite/' + tok + '/photo', null, 'emp'); ok('photo preview served as an image', r.status === 200 && /image\/png/.test(r.headers.get('content-type')) && r.headers.get('x-content-type-options') === 'nosniff');
+  r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma' }, password: 'Neha2025Verma', confirm: 'Neha2025Verma' }, 'emp'); ok('password with the employee name refused', r.status === 422 && !!r.json.errors.password);
+  r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma', date_of_birth: '2015-01-01' }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); ok('under-18 date of birth refused', r.status === 422 && !!r.json.errors.date_of_birth);
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma', employee_name: 'Someone Else', employee_id: 'HACK-1' }, password: 'short', confirm: 'short' }, 'emp'); ok('weak password refused', r.status === 422 && !!r.json.errors.password);
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg }, password: 'LongPassw0rd!', confirm: 'Different1234' }, 'emp'); ok('password mismatch refused', r.status === 422 && !!r.json.errors.confirm);
   r = await call('POST', '/api/portal/invite/' + tok + '/submit', { values: { ...reg, signed_name: 'Neha Verma', pan: 'bad' }, password: 'LongPassw0rd!', confirm: 'LongPassw0rd!' }, 'emp'); ok('invalid data refused with field errors', r.status === 422 && !!r.json.errors.pan);
@@ -385,6 +405,52 @@ console.log('Privacy requests');
   ok('PAN and UAN are masked in the dashboard', r.json.values.pan !== 'ABCDE1234F' && r.json.values.uan.includes('••') && !JSON.stringify(r.json).includes('100123456789'));
   ok('dashboard hides admin-only fields', !JSON.stringify(r.json).includes('pw_hash') && !JSON.stringify(r.json).includes('invite'));
   for (const m of ['PUT', 'POST', 'DELETE', 'PATCH']) { const x = await call(m, '/api/portal/me', {}, 'emp'); ok('no ' + m + ' on the dashboard', x.status === 404 || x.status === 401 || x.status === 405); }
+  // ---- ID cards
+  r = await call('GET', '/api/admin/idcards', null, 'a'); ok('admin lists ID cards and templates', r.status === 200 && r.json.templates.length === 4 && r.json.waiting.some((x) => x.id_no === sub.id_no && x.ready));
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('employee has no card yet', r.status === 200 && r.json.state === 'none' && r.json.uploads.photo && !r.json.card);
+  r = await call('GET', '/api/admin/idcards', null, 'e'); ok('editor cannot open ID cards', r.status === 403);
+  r = await call('POST', '/api/admin/idcards/generate', { emp_id: e3, template: 'executive' }, 'e'); ok('editor cannot generate a card', r.status === 403);
+  r = await call('POST', '/api/admin/idcards/generate', { emp_id: e3, template: 'executive' }, 'a'); const cardId = r.json.id; ok('admin generates a card from the registration', r.status === 200 && cardId > 0);
+  r = await call('POST', '/api/admin/idcards/generate', { emp_id: e3 }, 'a'); ok('second card for the same employee refused', r.status === 409);
+  r = await call('GET', '/api/admin/idcards', null, 'a'); const cd = r.json.cards.find((x) => x.id === cardId); ok('card data comes from the registration', cd.status === 'draft' && cd.template === 'executive' && cd.data.name === 'Neha Verma' && cd.data.designation && /^AM-IDC-\d{6}$/.test(cd.card_no) && /^I3C-[A-Z0-9]{10}$/.test(cd.verify_code));
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('draft card is hidden from the employee until approved', r.json.state === 'draft' && !r.json.card);
+  r = await call('GET', '/api/verify/' + cd.verify_code, null, 'p'); ok('unpublished card does not verify', r.json.found && !r.json.valid);
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/approve', {}, 'e'); ok('editor cannot approve', r.status === 403);
+  r = await call('PUT', '/api/admin/idcards/' + cardId, { template: 'nope' }, 'a'); ok('unknown template refused', r.status === 400);
+  r = await call('PUT', '/api/admin/idcards/' + cardId, { template: 'modern', valid_until: '2000-01-01' }, 'a'); ok('valid-until before issue date refused', r.status === 400);
+  r = await call('PUT', '/api/admin/idcards/' + cardId, { template: 'modern' }, 'a'); ok('admin changes the template', r.status === 200);
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/return', { note: 'x' }, 'a'); ok('return needs a reason', r.status === 400);
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/return', { note: 'Please upload a clearer photo.' }, 'a'); ok('admin returns the card', r.status === 200);
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('employee sees the return note', r.json.state === 'returned' && /clearer photo/.test(r.json.note));
+  r = await upf('/api/portal/idcard/photo', mkpng(330, 410), 'emp'); ok('employee replaces the photo', r.status === 200);
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('card goes back for approval', r.json.state === 'draft');
+  r = await call('GET', '/api/admin/idcards/file/' + e3 + '/photo', null, 'a'); ok('admin can see the photo', r.status === 200 && /image\//.test(r.headers.get('content-type')));
+  r = await call('GET', '/api/admin/idcards/file/' + e3 + '/photo', null, 'p'); ok('photo is private', r.status === 401);
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/approve', {}, 'a'); ok('admin approves and publishes', r.status === 200);
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('card appears on the employee dashboard', r.json.state === 'published' && r.json.card.template === 'modern' && r.json.card.data.name === 'Neha Verma' && r.json.card.card_no === cd.card_no && !r.json.can_replace);
+  r = await upf('/api/portal/idcard/photo', mkpng(330, 410), 'emp'); ok('photo is locked once published', r.status === 409);
+  r = await call('GET', '/api/portal/notifications', null, 'emp'); ok('employee is told the card is ready', r.status === 200 && JSON.stringify(r.json).includes('ID card is ready'));
+  r = await call('GET', '/api/verify/' + cd.verify_code, null, 'p'); ok('published card verifies with name and role only', r.json.valid && r.json.document === 'Employee ID card' && !JSON.stringify(r.json).includes('Verma') && !JSON.stringify(r.json).includes('9876'));
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/approve', {}, 'a'); ok('cannot approve twice', r.status === 409);
+  r = await call('DELETE', '/api/admin/idcards/' + cardId, null, 'a'); ok('published card cannot be deleted', r.status === 409);
+  r = await call('POST', '/api/admin/idcards/' + cardId + '/revoke', { note: 'Lost card' }, 'a'); ok('admin revokes the card', r.status === 200);
+  r = await call('GET', '/api/verify/' + cd.verify_code, null, 'p'); ok('revoked card no longer verifies', r.json.found && !r.json.valid);
+  r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('employee no longer sees a revoked card', r.json.state === 'revoked' && !r.json.card);
+  r = await call('GET', '/api/admin/idcards/file/9999/photo', null, 'a'); ok('missing employee gives 404', r.status === 404);
+
+  // ---- employee sign-in protection
+  r = await call('POST', '/api/portal/login', { id: { $ne: '' }, password: { $ne: '' } }, 'emp2'); ok('object instead of text refused', r.status === 401);
+  for (let i = 0; i < 5; i++) await call('POST', '/api/portal/login', { id: sub.id_no, password: 'Wrong-Password-' + i }, 'emp2');
+  r = await call('POST', '/api/portal/login', { id: sub.id_no, password: 'LongPassw0rd!' }, 'emp2'); ok('account locked after 5 wrong passwords, even for the right one', r.status === 401 && /not right/.test(r.json.error));
+  await pool.query('UPDATE exit_case SET locked_until = NULL, login_fails = 0 WHERE id_no = $1', [sub.id_no]);
+  r = await call('POST', '/api/portal/login', { id: sub.id_no, password: 'LongPassw0rd!' }, 'emp2'); ok('lock ends and sign-in works again', r.status === 200);
+  r = await call('POST', '/api/portal/change-password', { current: 'wrong', next: 'Brand-New-Pass9x', confirm: 'Brand-New-Pass9x' }, 'emp'); ok('change password needs the current password', r.status === 403);
+  r = await call('POST', '/api/portal/change-password', { current: 'LongPassw0rd!', next: 'weak', confirm: 'weak' }, 'emp'); ok('weak new password refused', r.status === 422);
+  r = await call('POST', '/api/portal/change-password', { current: 'LongPassw0rd!', next: 'Brand-New-Pass9x', confirm: 'Brand-New-Pass9x' }, 'emp'); ok('password changed', r.status === 200);
+  r = await call('GET', '/api/portal/me', null, 'emp2'); ok('other sessions are signed out after a password change', r.status === 401);
+  r = await call('GET', '/api/portal/me', null, 'emp'); ok('current session stays signed in', r.status === 200);
+  await pool.query('UPDATE exit_case SET pw_hash = $1 WHERE id_no = $2', [await bcrypt.hash('LongPassw0rd!', 10), sub.id_no]);
+
   r = await call('PUT', '/api/admin/exit/e/' + e3 + '/registration', { values: reg, submit: true }, 'emp'); ok('employee session cannot reach admin API', r.status === 401);
   r = await call('GET', '/api/portal/me', null, 'a'); ok('admin session is not an employee session', r.status === 401);
   r = await call('GET', '/api/portal/file/offer-letter', null, 'emp'); ok('unreleased document not downloadable', r.status === 404);

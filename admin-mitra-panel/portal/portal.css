@@ -62,3 +62,10 @@
 .i3doc.s-cert .ld-title{display:table}
 .wf-files a::before{content:"";display:inline-block;width:14px;height:14px;margin-right:7px;vertical-align:-2px;background:var(--c-pri,#1f5a8a);-webkit-mask:var(--ic-file) center/contain no-repeat;mask:var(--ic-file) center/contain no-repeat}
 @media (max-width:860px){.pbar-in{padding:10px 14px;gap:8px;flex-wrap:wrap}.pwrap{padding:16px 14px}.xtabs{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}.xtabs a{flex:none}.pwrap table{min-width:480px}.pwrap .card{overflow-x:auto}}
+
+/* photo, signature and ID card */
+.upl-prev{width:150px;height:190px;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;overflow:hidden;background:var(--blue-t,#f4f6fb);margin:6px 0}
+.upl-prev.signature{width:240px;height:90px}.upl-prev img{display:none;width:100%;height:100%;object-fit:contain}.upl-prev.has img{display:block}.upl-prev.has{border-style:solid;background:#fff}
+.upl-prev:not(.has)::after{content:'No file yet';color:var(--mute,#5b6577);font-size:13px}
+.upl-ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.upl .fhint{max-width:46ch}.upl-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.fld.bad .upl-prev{border-color:#c62828}

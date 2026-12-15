@@ -60,6 +60,8 @@ router.use((req, res, next) => {
 // Role check for every route below (see access.js for the table).
 router.use(ACC.authorize(audit));
 router.use('/wf', require('./workflow').admin);
+const IDC = require('./idcard'); IDC.admin.setAudit(audit);
+router.use('/idcards', IDC.admin);
 router.post('/logout', wrap(async (req, res) => { await audit(req, 'logout'); req.session.destroy(() => res.json({ ok: true })); }));
 
 router.post('/password', wrap(async (req, res) => {
@@ -590,12 +592,12 @@ router.post('/exit/e/:eid/account', wrap(async (req, res) => {
     await q("UPDATE exit_case SET account_status = 'suspended' WHERE id = $1", [req.eid]); await dropSessions(req.eid);
   } else if (act === 'activate') {
     if (c.account_status !== 'suspended') return bad(res, 'Only a suspended account can be activated.');
-    await q("UPDATE exit_case SET account_status = 'active' WHERE id = $1", [req.eid]);
+    await q("UPDATE exit_case SET account_status = 'active', login_fails = 0, locked_until = NULL WHERE id = $1", [req.eid]);
   } else if (act === 'reset') {
     if (c.reg_status !== 'submitted') return bad(res, 'The registration must be submitted first. The employee needs an ID number to sign in.');
     const AB = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-    do { password = Array.from({ length: 12 }, () => AB[crypto.randomInt(AB.length)]).join(''); } while (!/[A-Za-z]/.test(password) || !/\d/.test(password));
-    await q("UPDATE exit_case SET pw_hash = $1, account_status = CASE WHEN account_status = 'none' THEN 'active' ELSE account_status END WHERE id = $2", [await bcrypt.hash(password, 10), req.eid]);
+    do { password = Array.from({ length: 12 }, () => AB[crypto.randomInt(AB.length)]).join(''); } while (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password));
+    await q("UPDATE exit_case SET login_fails = 0, locked_until = NULL, pw_changed_at = now(), pw_hash = $1, account_status = CASE WHEN account_status = 'none' THEN 'active' ELSE account_status END WHERE id = $2", [await bcrypt.hash(password, 10), req.eid]);
     await dropSessions(req.eid);
   } else return bad(res, 'Choose suspend, activate or reset.');
   await audit(req, 'employee account ' + act, 'employee ' + req.eid);

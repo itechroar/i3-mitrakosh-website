@@ -137,9 +137,11 @@ const SECTIONS = [
 const FIELDS = SECTIONS.flatMap((x) => x.fields);
 const V = require('./validate');
 const EM = { test: (s) => V.email(s).ok }, MB = { test: (s) => V.mobile(s).ok && /^\d{10}$/.test(s) };
+const NM = { test: (s) => V.name(s).ok };
 const PAT = { pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN, like ABCDE1234F.'], uan: [/^\d{12}$/, 'UAN has 12 digits.'], personal_mobile: [MB, 'Enter a 10-digit mobile number.'],
   aadhaar_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], account_last4: [/^\d{4}$/, 'Enter exactly 4 digits.'], ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC, like HDFC0001234.'],
-  personal_email: [EM, 'Enter a valid email address.'], emergency_contact_phone: [MB, 'Enter a 10-digit mobile number.'], alternate_mobile: [MB, 'Enter a 10-digit mobile number.'], nps_pran: [/^\d{12}$/, 'PRAN has 12 digits.'], linkedin_url: [/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i, 'Enter a valid link.'], work_email: [EM, 'Enter a valid email address.'], handover_email: [EM, 'Enter a valid email address.'], manager_email: [EM, 'Enter a valid email address.'] };
+  personal_email: [EM, 'Enter a valid email address.'], emergency_contact_phone: [MB, 'Enter a 10-digit mobile number.'], alternate_mobile: [MB, 'Enter a 10-digit mobile number.'], nps_pran: [/^\d{12}$/, 'PRAN has 12 digits.'], work_email: [EM, 'Enter a valid email address.'], manager_email: [EM, 'Enter a valid email address.'], handover_email: [EM, 'Enter a valid email address.'],
+  father_name: [NM, 'Use letters, spaces and . \' - only.'], emergency_contact_name: [NM, 'Use letters, spaces and . \' - only.'], reporting_manager: [NM, 'Use letters, spaces and . \' - only.'], hr_contact: [NM, 'Use letters, spaces and . \' - only.'], handover_to: [NM, 'Use letters, spaces and . \' - only.'], account_holder: [NM, 'Use letters, spaces and . \' - only.'], linkedin_url: [/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i, 'Enter a valid link.'], work_email: [EM, 'Enter a valid email address.'], handover_email: [EM, 'Enter a valid email address.'], manager_email: [EM, 'Enter a valid email address.'] };
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(new Date(v));
 
 function sanitise(input, clean) {
@@ -167,7 +169,12 @@ function validate(v) {
   if (!e.last_working_day && d('resignation_date') && d('last_working_day') && d('last_working_day') < d('resignation_date')) e.last_working_day = 'Cannot be before the resignation date.';
   if (v.personal_mobile && v.emergency_contact_phone && v.personal_mobile === v.emergency_contact_phone && !e.emergency_contact_phone) e.emergency_contact_phone = 'Use a different number from your own mobile.';
   if (!e.kt_end_date && d('kt_end_date') && d('last_working_day') && d('kt_end_date') > d('last_working_day')) e.kt_end_date = 'Must be on or before the last working day.';
-  if (!e.date_of_birth && d('date_of_birth') && d('date_of_birth') > new Date()) e.date_of_birth = 'Cannot be in the future.';
+  if (!e.date_of_birth && d('date_of_birth')) {
+    const age = (Date.now() - d('date_of_birth').getTime()) / 31557600000;
+    if (age < 0) e.date_of_birth = 'Cannot be in the future.'; else if (age < 18) e.date_of_birth = 'You must be at least 18 years old.'; else if (age > 80) e.date_of_birth = 'Check the date of birth.';
+  }
+  if (!e.joining_date && d('joining_date') && d('joining_date') > new Date(Date.now() + 366 * 86400000)) e.joining_date = 'Check the joining date.';
+  if (!e.joining_date && !e.date_of_birth && d('joining_date') && d('date_of_birth') && d('joining_date') < new Date(d('date_of_birth').getTime() + 14 * 31557600000)) e.joining_date = 'Joining date is too close to the date of birth.';
   if (!e.signed_name && v.signed_name && v.employee_name && v.signed_name.trim().toLowerCase() !== v.employee_name.trim().toLowerCase()) e.signed_name = 'Type your full name exactly as entered above.';
   if (!e.new_join_date && !e.last_working_day && d('new_join_date') && d('last_working_day') && d('new_join_date') < new Date(d('last_working_day').getTime() - 90 * 86400000)) e.new_join_date = 'Cannot be more than 90 days before your last working day.';
   if (!e.early_release_date && d('early_release_date') && d('resignation_date') && d('early_release_date') < d('resignation_date')) e.early_release_date = 'Cannot be before the resignation date.';
