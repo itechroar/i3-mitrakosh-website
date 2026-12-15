@@ -15,6 +15,8 @@ const EMP_DIR = path.join(__dirname, '..', 'private', 'employee-file');
 const lim = (n, ms, msg) => rateLimit({ windowMs: ms, limit: n, standardHeaders: true, legacyHeaders: false, message: { error: msg } });
 const loginLimit = lim(Number(process.env.PORTAL_LOGIN_LIMIT || 10), 15 * 60 * 1000, 'Too many sign-in attempts. Try again in 15 minutes.');
 const inviteLimit = lim(Number(process.env.PORTAL_INVITE_LIMIT || 120), 15 * 60 * 1000, 'Too many requests. Try again in a few minutes.');
+const grace = async () => Number(((await q("SELECT value FROM settings WHERE key = 'portal_grace_days'")).rows[0] || {}).value) || 0;
+const CLOSED = (w) => 'Your last working day was ' + w.last_working_day.split('-').reverse().join('-') + ', so dashboard access has closed. Please contact HR if you need a document.';
 const DUMMY = bcrypt.hashSync('not-a-real-password', 10);
 const dateOrNull = (v) => (EX.isDate(v) ? v : null);
 
@@ -51,13 +53,16 @@ router.get('/invite/:token', inviteLimit, wrap(async (req, res) => {
   if (!r) return bad(res, GONE, 410);
   const v = r.reg || {};
   // The name and code are set by HR and stay fixed.
-  res.json({ uploads: IDC.status(r), upload_rules: IDC.rules(), employee: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company }, expires_at: r.invite_expires, form: EX.SECTIONS, values: { ...v, employee_name: r.employee_name || v.employee_name || '', employee_id: r.employee_id || v.employee_id || '', designation: v.designation || r.designation || '', company: v.company || r.company || '' }, locked: { employee_name: !!r.employee_name, employee_id: !!r.employee_id } });
+  res.json({ uploads: IDC.status(r), upload_rules: IDC.rules(), employee: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company }, expires_at: r.invite_expires, form: EX.SECTIONS, values: { ...v, ...(r.notice_issued_on ? noticeValues(r) : {}), employee_name: r.employee_name || v.employee_name || '', employee_id: r.employee_id || v.employee_id || '', designation: v.designation || r.designation || '', company: v.company || r.company || '' }, locked: { employee_name: !!r.employee_name, employee_id: !!r.employee_id, ...(r.notice_issued_on ? { resignation_date: true, last_working_day: true, notice_period_days: true } : {}) } });
 }));
 
+const iso10 = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
+const noticeValues = (r) => ({ resignation_date: iso10(r.resignation_date), last_working_day: iso10(r.last_working_day), notice_period_days: r.notice_days == null ? '' : r.notice_days });
 function mergeValues(r, body) {
   const v = EX.sanitise((body || {}).values, clean);
   if (r.employee_name) v.employee_name = r.employee_name;
   if (r.employee_id) v.employee_id = r.employee_id;
+  if (r.notice_issued_on) Object.assign(v, noticeValues(r));
   return v;
 }
 router.put('/invite/:token/draft', inviteLimit, wrap(async (req, res) => {
@@ -81,7 +86,7 @@ router.post('/invite/:token/submit', inviteLimit, wrap(async (req, res) => {
   const nr = (await q("SELECT nextval('exit_reg_seq') AS n")).rows[0].n, ni = (await q("SELECT nextval('exit_id_seq') AS n")).rows[0].n;
   const no = EX.fmtReg(nr), idn = EX.fmtId(ni);
   const hash = await bcrypt.hash(req.body.password, 10);
-  const upd = await q(`UPDATE exit_case SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=$6, last_working_day=$7, reg=$8::jsonb,
+  const upd = await q(`UPDATE exit_case SET employee_name=$1, employee_id=$2, designation=$3, company=$4, joining_date=$5, resignation_date=CASE WHEN notice_issued_on IS NOT NULL THEN resignation_date ELSE $6 END, last_working_day=CASE WHEN notice_issued_on IS NOT NULL THEN last_working_day ELSE $7 END, reg=$8::jsonb,
       reg_status='submitted', reg_no=$9, id_no=$10, submitted_at=now(), pw_hash=$11, account_status='active', registered_via='self', invite_token='', invite_used_at=now(), updated_at=now()
     WHERE id=$12 AND invite_token=$13 AND reg_status <> 'submitted'`,
   [v.employee_name, v.employee_id, v.designation, v.company, dateOrNull(v.joining_date), dateOrNull(v.resignation_date), dateOrNull(v.last_working_day), JSON.stringify(v), no, idn, hash, r.id, req.params.token]);
@@ -112,6 +117,8 @@ router.post('/login', loginLimit, wrap(async (req, res) => {
     return bad(res, NOPE, 401);
   }
   if (r.account_status !== 'active') return bad(res, 'Your account is suspended. Please contact HR.', 403, { suspended: true });
+  const win = EX.accessWindow(r, await grace());
+  if (win.closed) return bad(res, CLOSED(win), 403, { closed: true });
   await new Promise((ok, no) => req.session.regenerate((e) => (e ? no(e) : ok())));
   req.session.empId = r.id;
   await q('UPDATE exit_case SET last_portal_login = now(), login_fails = 0, locked_until = NULL WHERE id = $1', [r.id]);
@@ -126,7 +133,9 @@ async function me(req, res, next) {
     const r = (await q('SELECT * FROM exit_case WHERE id = $1', [id])).rows[0];
     if (!r || r.account_status === 'none') return req.session.destroy(() => bad(res, 'Please sign in.', 401));
     if (r.account_status !== 'active') return req.session.destroy(() => { res.clearCookie('amemp'); bad(res, 'Your account is suspended. Please contact HR.', 403, { suspended: true }); });
-    req.emp = r; next();
+    const win = EX.accessWindow(r, await grace());
+    if (win.closed) return req.session.destroy(() => { res.clearCookie('amemp'); bad(res, CLOSED(win), 403, { closed: true }); });
+    req.emp = r; req.win = win; next();
   } catch (e) { next(e); }
 }
 const released = (x) => x && (x.status === 'ready' || x.status === 'taken');
@@ -141,7 +150,7 @@ router.get('/me', me, wrap(async (req, res) => {
   res.json({
     locked: true,
     case: { name: r.employee_name, code: r.employee_id, designation: r.designation, company: r.company, joining_date: r.joining_date || '', resignation_date: r.resignation_date || '', last_working_day: r.last_working_day || '' },
-    numbers: { registration: r.reg_no, id: r.id_no }, account: { last_login: r.last_portal_login, pw_changed_at: r.pw_changed_at }, uploads: IDC.status(r), submitted_at: r.submitted_at, tenure: EX.tenure(r.joining_date || '', r.last_working_day || null),
+    numbers: { registration: r.reg_no, id: r.id_no }, access: req.win, account: { last_login: r.last_portal_login, pw_changed_at: r.pw_changed_at }, uploads: IDC.status(r), submitted_at: r.submitted_at, tenure: EX.tenure(r.joining_date || '', r.last_working_day || null),
     form: EX.SECTIONS, values: reg, groups: EX.EMPFILE_GROUPS, items, clearance,
   });
 }));

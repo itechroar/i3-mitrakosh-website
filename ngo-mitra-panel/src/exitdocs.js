@@ -189,6 +189,19 @@ function tenure(from, to) {
   if (b.getUTCDate() < a.getUTCDate()) m -= 1;
   return { years: Math.floor(m / 12), months: m % 12, text: (m >= 12 ? Math.floor(m / 12) + (Math.floor(m / 12) === 1 ? ' year ' : ' years ') : '') + (m % 12) + (m % 12 === 1 ? ' month' : ' months'), eligible: m >= 60 };
 }
+
+// ---- Dashboard access window. Open while the employee is working (including the notice period).
+// After the last working day (plus optional grace days, or a date HR sets) the dashboard is locked.
+const dstr = (v) => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? '' : d.toISOString().slice(0, 10); };
+function accessWindow(r, grace, now) {
+  const today = dstr(now || new Date()), lwd = dstr(r.last_working_day);
+  let until = dstr(r.access_until);
+  if (!until && lwd) { const d = new Date(lwd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + (Number(grace) || 0)); until = d.toISOString().slice(0, 10); }
+  const closed = !!until && today > until;
+  const left = lwd ? Math.round((new Date(lwd + 'T00:00:00Z') - new Date(today + 'T00:00:00Z')) / 86400000) : null;
+  const notice = r.notice_issued_on ? { issued_on: dstr(r.notice_issued_on), days: r.notice_days, start: dstr(r.resignation_date), last_working_day: lwd, note: r.notice_note || '', by: r.notice_by || '' } : null;
+  return { closed, until, last_working_day: lwd, days_left: left, in_notice: !!notice && !closed && left != null && left >= 0, extended: !!r.access_until, notice };
+}
 const mask = (v) => { v = String(v || ''); return v.length > 4 ? v.slice(0, 2) + '••••' + v.slice(-2) : v; };
 
 // ---- Clearance (what must be returned or signed off, by owner)
@@ -226,4 +239,4 @@ const EMPFILE = [
 const EMPFILE_STATUS = ['pending', 'ready', 'taken', 'na'];
 const fmtReg = (n) => 'NM-APP-' + new Date().getFullYear() + '-' + String(n).padStart(6, '0');
 const fmtId = (n) => 'NM-EMP-' + String(n).padStart(6, '0');
-module.exports = { fmtReg, fmtId, EMPFILE, EMPFILE_GROUPS, EMPFILE_STATUS, ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };
+module.exports = { accessWindow, fmtReg, fmtId, EMPFILE, EMPFILE_GROUPS, EMPFILE_STATUS, ASSET_MAP, CATS, DOCS, STATUSES, dueDate, SECTIONS, FIELDS, sanitise, validate, tenure, mask, CLEARANCE, CLEARANCE_STATUS, isDate };

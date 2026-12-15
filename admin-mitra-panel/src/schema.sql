@@ -287,3 +287,11 @@ CREATE TABLE IF NOT EXISTS id_cards (
 );
 CREATE INDEX IF NOT EXISTS id_cards_status_idx ON id_cards (status);
 INSERT INTO settings (key, value) VALUES ('idcard_template', 'corporate') ON CONFLICT (key) DO NOTHING;
+
+-- ---- notice period and dashboard access window
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_issued_on DATE;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_days INT;
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS notice_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS access_until DATE;
+INSERT INTO settings (key, value) VALUES ('portal_grace_days', '0') ON CONFLICT (key) DO NOTHING;

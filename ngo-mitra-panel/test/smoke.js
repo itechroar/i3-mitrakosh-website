@@ -438,6 +438,27 @@ console.log('Privacy requests');
   r = await call('GET', '/api/portal/idcard', null, 'emp'); ok('employee no longer sees a revoked card', r.json.state === 'revoked' && !r.json.card);
   r = await call('GET', '/api/admin/idcards/file/9999/photo', null, 'a'); ok('missing employee gives 404', r.status === 404);
 
+  // ---- notice period and dashboard lock
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 60, start_date: '2026-01-10' }, 'e'); ok('editor cannot issue a notice', r.status === 403);
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 999 }, 'a'); ok('notice days limited to 365', r.status === 400);
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 30, start_date: '2026-03-10', last_working_day: '2026-03-01' }, 'a'); ok('last day before start refused', r.status === 400);
+  const fut = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10), past = new Date(Date.now() - 5 * 86400000).toISOString().slice(0, 10);
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 30, note: 'Resignation accepted' }, 'a'); ok('admin issues a notice period', r.status === 200 && r.json.access.notice.days === 30 && r.json.access.in_notice && !r.json.access.closed && r.json.access.days_left === 30, r.text.slice(0, 160));
+  r = await call('GET', '/api/portal/me', null, 'emp'); ok('dashboard open during the notice period', r.status === 200 && r.json.access.in_notice && r.json.access.notice.days === 30);
+  r = await call('GET', '/api/portal/notifications', null, 'emp'); ok('employee is told about the notice', JSON.stringify(r.json).includes('Notice period issued'));
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 5, start_date: past, last_working_day: past }, 'a'); ok('notice with a last day in the past accepted', r.status === 200 && r.json.access.closed);
+  r = await call('GET', '/api/portal/me', null, 'emp'); ok('dashboard locks after the last working day', r.status === 403 && r.json.closed === true && /access has closed/.test(r.json.error));
+  r = await call('POST', '/api/portal/login', { id: sub.id_no, password: 'LongPassw0rd!' }, 'emp'); ok('cannot sign in after leaving', r.status === 403 && r.json.closed === true);
+  r = await call('PUT', '/api/admin/exit/e/' + e3 + '/access', { access_until: fut }, 'a'); ok('HR extends access for one employee', r.status === 200 && !r.json.access.closed && r.json.access.extended);
+  r = await call('POST', '/api/portal/login', { id: sub.id_no, password: 'LongPassw0rd!' }, 'emp'); ok('sign-in works again after extension', r.status === 200);
+  r = await call('PUT', '/api/admin/exit/e/' + e3 + '/access', { access_until: 'not-a-date' }, 'a'); ok('bad access date refused', r.status === 400);
+  r = await call('PUT', '/api/admin/exit/e/' + e3 + '/access', { access_until: null }, 'a'); ok('extension cleared', r.json.access.closed === true);
+  r = await call('POST', '/api/admin/exit/e/' + e3 + '/notice', { notice_days: 30, last_working_day: fut, start_date: past }, 'a'); ok('notice reissued with a future last day reopens the dashboard', r.status === 200 && !r.json.access.closed);
+  r = await call('POST', '/api/portal/login', { id: sub.id_no, password: 'LongPassw0rd!' }, 'emp'); ok('sign-in works during notice', r.status === 200);
+  r = await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, maintenance_message: '', captcha: true, portal_grace_days: 3 }, 'a'); ok('grace days saved', r.status === 200);
+  r = await call('GET', '/api/admin/settings', null, 'a'); ok('grace days read back', r.json.portal_grace_days === 3);
+  await call('PUT', '/api/admin/settings', { notify_email: '', maintenance: false, maintenance_message: '', captcha: true, portal_grace_days: 0 }, 'a');
+
   // ---- employee sign-in protection
   r = await call('POST', '/api/portal/login', { id: { $ne: '' }, password: { $ne: '' } }, 'emp2'); ok('object instead of text refused', r.status === 401);
   for (let i = 0; i < 5; i++) await call('POST', '/api/portal/login', { id: sub.id_no, password: 'Wrong-Password-' + i }, 'emp2');

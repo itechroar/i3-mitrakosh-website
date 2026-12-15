@@ -89,7 +89,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     var form = h('form', { 'class': 'pform', onsubmit: function (e) {
       e.preventDefault(); btn.disabled = true; err.hidden = true;
       api('POST', '/login', { id: id.value, password: pw.value }).then(function () { location.hash = '#/dashboard/overview'; render(); })
-        .catch(function (x) { btn.disabled = false; err.textContent = x.message; err.className = 'perr' + (x.data && x.data.suspended ? ' psusp' : ''); err.hidden = false; });
+        .catch(function (x) { btn.disabled = false; err.textContent = x.message; err.className = 'perr' + (x.data && (x.data.suspended || x.data.closed) ? ' psusp' : ''); err.hidden = false; });
     } }, h('h2', null, 'Sign in'), h('p', { 'class': 'sub' }, 'Use the ID number and password from your exit registration.'),
       note ? h('div', { 'class': 'perr psusp' }, note) : null, h('label', null, 'ID number'), id, h('label', null, 'Password'), h('div', { 'class': 'pwrow' }, pw, eye), err, btn, h('p', { 'class': 'pfoot' }, 'Forgot your password? Ask HR to reset it. The portal is read only: you can view your exit file but not change it.'));
     return h('div', { 'class': 'pauth' },
@@ -186,6 +186,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     var root = h('div'), d;
     api('GET', '/me').then(function (r) { d = r; paint(); }).catch(function (e) {
       if (e.status === 403 && e.data && e.data.suspended) { clear(app); app.appendChild(loginView('Your account is suspended. Please contact HR.')); return; }
+      if (e.status === 403 && e.data && e.data.closed) { clear(app); app.appendChild(loginView(e.message)); return; }
       location.hash = '#/login'; render();
     });
     function stat() {
@@ -274,6 +275,11 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var a = d.account || {};
       return h('div', { 'class': 'card' }, h('h2', null, 'Account and security'), h('p', { 'class': 'sub' }, 'ID number ' + d.numbers.id + '. Last sign-in: ' + (a.last_login ? new Date(a.last_login).toLocaleString() : 'this is your first visit') + (a.pw_changed_at ? '. Password changed on ' + dshort(a.pw_changed_at) : '') + '.'), f);
     }
+    function noticeBox() {
+      var A = d.access || {}; if (!A.notice && A.days_left == null) return null; var N = A.notice;
+      var left = A.days_left, txt = left == null ? '' : left < 0 ? 'Your last working day has passed.' : left === 0 ? 'Today is your last working day.' : left + (left === 1 ? ' day' : ' days') + ' left until your last working day.';
+      return h('div', { 'class': 'card' }, h('h2', null, 'Notice period'), h('div', { 'class': 'pcl' }, h('div', null, h('b', null, N ? 'Notice of ' + N.days + ' days' : 'Last working day'), h('small', null, txt + (A.until ? ' This dashboard stays open until ' + dshort(A.until) + ' and is locked after that.' : ''))), h('span', { 'class': 'st' }, dshort(A.last_working_day)), h('span')));
+    }
     function overview(s) {
       var n = d.numbers, c = d.case, pct = s.total ? Math.round(s.taken * 100 / s.total) : 0;
       var ticket = h('div', { 'class': 'ticket' }, h('div', { 'class': 'tk-main' }, h('div', { 'class': 'tk-top' }, h('div', { 'class': 'sh-logo' }, 'NM'), h('div', null, h('b', null, 'Exit registration receipt'), h('span', null, c.company)), h('span', { 'class': 'tk-ok' }, xicon(CHECK, 14), 'Received')),
@@ -284,7 +290,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var steps = h('div', { 'class': 'card' }, h('h2', null, 'Where you stand'), h('div', { 'class': 'pcl' }, h('div', null, h('b', null, 'Clearance'), h('small', null, 'Each department signs off that you have returned its items.')), h('span', { 'class': 'st' }, s.cl + ' of ' + d.clearance.length), h('span')),
         h('div', { 'class': 'pcl' }, h('div', null, h('b', null, 'Documents released by HR'), h('small', null, ready.length ? ready.map(function (x) { return x.title; }).slice(0, 4).join(', ') + (ready.length > 4 ? ' and more' : '') : 'Nothing is released yet. They appear here automatically.')), h('span', { 'class': 'st' + (s.rel ? ' rel' : '') }, s.rel + ' ready'), h('span')),
         h('div', { 'class': 'pcl' }, h('div', null, h('b', null, 'Documents collected'), h('small', null, s.taken + ' of ' + s.total + ' collected.')), h('span', { 'class': 'st' }, pct + '%'), h('span')));
-      return h('div', null, banner(), stepper(s), h('div', { 'class': 'xgrid2' }, nextUp(s), steps), ticket, help());
+      return h('div', null, banner(), noticeBox(), stepper(s), h('div', { 'class': 'xgrid2' }, nextUp(s), steps), ticket, help());
     }
     function registration() {
       var out = h('div', null, h('div', { 'class': 'banner ok' }, xicon(CHECK, 18), h('div', null, h('b', null, 'Application ' + d.numbers.registration), h('span', null, 'Submitted ' + dshort(d.submitted_at) + '. PAN and UAN are partly hidden here for your safety.'))));

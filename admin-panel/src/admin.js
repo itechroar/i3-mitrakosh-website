@@ -459,14 +459,14 @@ router.delete('/roles/:key', wrap(async (req, res) => {
 }));
 
 // ---- Settings and activity (administrators only)
-const SETTING_KEYS = ['notify_email', 'maintenance', 'maintenance_message', 'captcha'];
+const SETTING_KEYS = ['notify_email', 'maintenance', 'maintenance_message', 'captcha', 'portal_grace_days'];
 const mail = require('./mail');
 router.get('/settings', wrap(async (req, res) => {
   const s = Object.fromEntries((await q('SELECT key, value FROM settings')).rows.map((r) => [r.key, r.value]));
-  res.json({ notify_email: s.notify_email || '', maintenance: s.maintenance === 'true', maintenance_message: s.maintenance_message || '', captcha: s.captcha !== 'false', smtp: mail.configured() });
+  res.json({ notify_email: s.notify_email || '', maintenance: s.maintenance === 'true', maintenance_message: s.maintenance_message || '', captcha: s.captcha !== 'false', portal_grace_days: Number(s.portal_grace_days) || 0, smtp: mail.configured() });
 }));
 router.put('/settings', wrap(async (req, res) => {
-  const v = { notify_email: clean(req.body.notify_email, 200).trim(), maintenance: req.body.maintenance ? 'true' : 'false', maintenance_message: clean(req.body.maintenance_message, 400), captcha: req.body.captcha === false ? 'false' : 'true' };
+  const v = { notify_email: clean(req.body.notify_email, 200).trim(), maintenance: req.body.maintenance ? 'true' : 'false', maintenance_message: clean(req.body.maintenance_message, 400), captcha: req.body.captcha === false ? 'false' : 'true', portal_grace_days: String(Math.min(365, Math.max(0, parseInt(req.body.portal_grace_days, 10) || 0))) };
   if (v.notify_email && !EMAIL.test(v.notify_email)) return bad(res, 'Enter a valid email address for notifications.');
   for (const k of SETTING_KEYS) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [k, v[k]]);
   content.invalidate(); await audit(req, 'settings changed');
@@ -542,7 +542,8 @@ async function exitState(eid) {
   const file = { groups: EX.EMPFILE_GROUPS, items: EX.EMPFILE.map((d) => { const x = ef[d.key] || {}; return { key: d.key, group: d.group, title: d.title, detail: d.detail, status: x.status || 'pending', ready_on: x.ready_on || '', taken_on: x.taken_on || '', reference: x.reference || '', notes: x.notes || '', attachment: x.stored_name ? { name: x.file_name, mime: x.mime, size: x.size } : null, sent_to: x.sent_to || '', sent_at: x.sent_at || null, updated_by: x.updated_by || '' }; }) };
   const portal = { status: c.account_status || 'none', registered_via: c.registered_via || 'admin', last_login: c.last_portal_login || null,
     invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null, used_at: c.invite_used_at || null };
-  return { id: eid, portal, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
+  const access = EX.accessWindow(c, Number(((await q("SELECT value FROM settings WHERE key = 'portal_grace_days'")).rows[0] || {}).value) || 0);
+  return { id: eid, portal, access, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
 router.param('eid', (req, res, next, v) => {
   if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
@@ -610,6 +611,38 @@ router.delete('/exit/e/:eid', wrap(async (req, res) => {
   await q('DELETE FROM exit_case WHERE id = $1', [req.eid]);
   await audit(req, 'employee removed', String(req.eid));
   res.json({ ok: true });
+}));
+
+// ---- notice period: HR issues it, the dashboard stays open until the last working day, then locks
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+router.post('/exit/e/:eid/notice', wrap(async (req, res) => {
+  const b = req.body || {}, days = parseInt(b.notice_days, 10), today = new Date().toISOString().slice(0, 10);
+  if (!Number.isInteger(days) || days < 0 || days > 365) return bad(res, 'Notice period must be between 0 and 365 days.');
+  const start = b.start_date ? b.start_date : today;
+  if (!EX.isDate(start)) return bad(res, 'Enter a valid start date.');
+  const lwd = b.last_working_day ? b.last_working_day : addDays(start, days);
+  if (!EX.isDate(lwd)) return bad(res, 'Enter a valid last working day.');
+  if (lwd < start) return bad(res, 'The last working day cannot be before the start date.');
+  const c = (await q('SELECT employee_name, joining_date FROM exit_case WHERE id = $1', [req.eid])).rows[0];
+  if (c.joining_date && start < new Date(c.joining_date).toISOString().slice(0, 10)) return bad(res, 'The notice cannot start before the joining date.');
+  const note = clean(b.note, 300).trim();
+  await q('UPDATE exit_case SET resignation_date = $1, last_working_day = $2, notice_days = $3, notice_issued_on = $4, notice_by = $5, notice_note = $6, access_until = NULL, updated_at = now() WHERE id = $7', [start, lwd, days, today, req.session.user.email, note, req.eid]);
+  try { await q("INSERT INTO notifications (aud, aud_id, title, body, link) VALUES ('emp',$1,$2,$3,$4)", [req.eid, 'Notice period issued', 'Your notice period is ' + days + ' days. Your last working day is ' + lwd.split('-').reverse().join('-') + '. This dashboard stays open until then.', '#/dashboard/overview']); } catch (e) {}
+  await audit(req, 'notice period issued', c.employee_name + ': ' + days + ' days, last day ' + lwd);
+  res.json(await exitState(req.eid));
+}));
+router.delete('/exit/e/:eid/notice', wrap(async (req, res) => {
+  await q('UPDATE exit_case SET notice_issued_on = NULL, notice_days = NULL, notice_by = \'\', notice_note = \'\', resignation_date = NULL, last_working_day = NULL, access_until = NULL, updated_at = now() WHERE id = $1 AND notice_issued_on IS NOT NULL', [req.eid]);
+  await audit(req, 'notice period withdrawn', 'employee ' + req.eid);
+  res.json(await exitState(req.eid));
+}));
+// keep the dashboard open longer for one employee (or clear the extension)
+router.put('/exit/e/:eid/access', wrap(async (req, res) => {
+  const v = (req.body || {}).access_until;
+  if (v !== null && v !== '' && !EX.isDate(v)) return bad(res, 'Enter a valid date.');
+  await q('UPDATE exit_case SET access_until = $1, updated_at = now() WHERE id = $2', [v || null, req.eid]);
+  await audit(req, 'dashboard access date changed', 'employee ' + req.eid + ': ' + (v || 'default'));
+  res.json(await exitState(req.eid));
 }));
 router.get('/exit/e/:eid', wrap(async (req, res) => res.json(await exitState(req.eid))));
 

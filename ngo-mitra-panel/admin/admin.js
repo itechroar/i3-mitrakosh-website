@@ -573,13 +573,15 @@
       var mt = h('input', { type: 'checkbox', checked: s.maintenance, style: 'width:auto' });
       var cap = h('input', { type: 'checkbox', checked: s.captcha, style: 'width:auto' });
       var msg = h('textarea', { maxlength: 400 }, s.maintenance_message);
+      var grace = h('input', { type: 'number', min: 0, max: 365, value: s.portal_grace_days || 0, style: 'width:100px' });
       box.appendChild(h('div', { 'class': 'card' },
         h('label', { 'class': 'f' }, 'Email me when a request arrives', h('small', null, s.smtp ? 'Email sending is set up on the server.' : 'Email sending is not set up yet. Add the SMTP details to the .env file on the server. Requests are always saved in the admin.'), email),
         h('label', { 'class': 'f', style: 'flex-direction:row;align-items:center;gap:10px' }, cap, 'Ask visitors a quick question before a form is sent (stops spam)'),
         h('div', { 'class': 'bar' }, h('button', { 'class': 'sec sm', onclick: function () { var to = email.value.trim(); if (!to) { toast('Type the notification email first', true); return; } api('POST', '/settings/test-email', { to: to }).then(function () { toast('Test email sent. Check the inbox.'); }).catch(fail); } }, 'Send a test email')),
         h('label', { 'class': 'f', style: 'flex-direction:row;align-items:center;gap:10px' }, mt, 'Maintenance mode (visitors see a "back soon" page, the admin keeps working)'),
+        h('label', { 'class': 'f' }, 'Days the employee dashboard stays open after the last working day', h('small', null, '0 means it locks the day after the last working day. You can also extend one employee on their page.'), grace),
         h('label', { 'class': 'f' }, 'Message for visitors', msg),
-        h('button', { onclick: function () { api('PUT', '/settings', { notify_email: email.value, maintenance: mt.checked, maintenance_message: msg.value, captcha: cap.checked }).then(function () { toast('Saved'); }).catch(fail); } }, 'Save settings')));
+        h('button', { onclick: function () { api('PUT', '/settings', { notify_email: email.value, maintenance: mt.checked, maintenance_message: msg.value, captcha: cap.checked, portal_grace_days: grace.value }).then(function () { toast('Saved'); }).catch(fail); } }, 'Save settings')));
     }).catch(fail);
     return box;
   }
@@ -841,6 +843,27 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     // ----- overview
     function item(l, v) { return h('div', { 'class': 'xkv' }, h('span', null, l), h('b', null, v || '—')); }
+    function noticeCard() {
+      var A = data.access || {}, N = A.notice, c = data.case, can_ = can('exit.manage');
+      var fmtd = function (d) { return d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; };
+      var state = A.closed ? ['Dashboard locked', 'bad'] : N ? [A.in_notice ? 'In notice period' : 'Notice issued', 'ok'] : ['No notice issued', 'warn'];
+      var rows = [];
+      if (N) rows.push(h('div', { 'class': 'xkvs' }, item('Notice issued on', fmtd(N.issued_on)), item('Notice period', N.days + ' days'), item('Starts', fmtd(N.start)), item('Last working day', fmtd(N.last_working_day)), item('Dashboard open until', fmtd(A.until)), item('Days left', A.days_left == null ? '—' : A.days_left < 0 ? 'Left the company' : String(A.days_left))));
+      else rows.push(h('p', { 'class': 'hint' }, 'The employee dashboard is open. Issue a notice period to set the last working day. The dashboard locks automatically after it.'));
+      if (N && N.note) rows.push(h('p', { 'class': 'hint' }, 'Note: ' + N.note));
+      var days = h('input', { type: 'number', min: 0, max: 365, value: N ? N.days : (data.registration.values.notice_period_days || 30), 'aria-label': 'Notice days', style: 'width:90px' });
+      var start = h('input', { type: 'date', value: N ? String(N.start).slice(0, 10) : new Date().toISOString().slice(0, 10), 'aria-label': 'Notice start date' });
+      var lwd = h('input', { type: 'date', value: N ? String(N.last_working_day).slice(0, 10) : '', 'aria-label': 'Last working day' });
+      var note = h('input', { type: 'text', maxlength: 300, placeholder: 'Note (optional)', value: N ? N.note : '', 'aria-label': 'Note' });
+      var ext = h('input', { type: 'date', value: A.extended ? A.until : '', 'aria-label': 'Keep dashboard open until' });
+      if (can_) {
+        rows.push(h('div', { 'class': 'idform' }, h('label', null, 'Notice days', days), h('label', null, 'Starts on', start), h('label', null, 'Last working day (blank = start + days)', lwd), h('label', null, 'Note', note),
+          h('button', { type: 'button', onclick: function () { api('POST', base + '/notice', { notice_days: days.value, start_date: start.value, last_working_day: lwd.value, note: note.value }).then(function (r) { data = r; paint(); toast('Notice period saved'); }).catch(fail); } }, N ? 'Update notice' : 'Issue notice')));
+        if (N) rows.push(h('div', { 'class': 'idform' }, h('label', null, 'Keep dashboard open until', ext), h('button', { type: 'button', 'class': 'sec sm', onclick: function () { api('PUT', base + '/access', { access_until: ext.value || null }).then(function (r) { data = r; paint(); toast(ext.value ? 'Access extended' : 'Back to the standard date'); }).catch(fail); } }, 'Save access date'),
+          h('button', { type: 'button', 'class': 'danger sm', onclick: function () { confirmBox('Withdraw the notice?', 'The last working day is cleared and the dashboard stays open.', 'Withdraw').then(function (y) { if (y) api('DELETE', base + '/notice').then(function (r) { data = r; paint(); toast('Notice withdrawn'); }).catch(fail); }); } }, 'Withdraw notice')));
+      }
+      return h('div', { 'class': 'card noprint' }, h('div', { 'class': 'pc-h' }, h('div', null, h('h2', { style: 'border:0;padding:0;margin:0' }, 'Notice period'), h('p', { 'class': 'sub', style: 'margin:2px 0 0' }, 'The dashboard stays open while the employee is working and locks after the last working day')), h('span', { 'class': 'regbadge ' + state[1] }, state[0])), rows);
+    }
     function overview() {
       var d = data, c = d.case, v = d.registration.values, s = stats();
       if (d.registration.status === 'none') {
@@ -857,7 +880,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var prog = h('div', { 'class': 'card xprog' }, ring(s.pct, 'overall'), h('div', { 'class': 'xstats' },
         h('div', null, h('b', null, s.reg ? 'Done' : 'Open'), h('span', null, 'registration')), h('div', null, h('b', null, s.clrDone + ' of ' + d.clearance.length), h('span', null, 'cleared')),
         h('div', null, h('b', null, s.docsDone + ' of ' + d.docs.length), h('span', null, 'documents verified')), h('div', { 'class': s.late.length ? 'warn' : '' }, h('b', null, s.late.length), h('span', null, 'overdue'))));
-      return h('div', null, banner(), portalCard(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
+      return h('div', null, banner(), portalCard(), noticeCard(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
     }
     function attention(s) {
       var d = data, rows = [];

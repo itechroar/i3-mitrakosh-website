@@ -53,3 +53,5 @@ See `docs/COMPLIANCE-AUDIT.md` for the gap register. Every site now has a privac
 The admin panel uses role-based access control: built-in and custom roles, checked on the server for every request. See `docs/RBAC.md`.
 
 Employee ID cards (templates, photo and signature, approval, employee dashboard): see `docs/ID-CARDS.md`.
+
+Notice period and automatic dashboard lock after the last working day: see `docs/NOTICE-PERIOD.md`.
