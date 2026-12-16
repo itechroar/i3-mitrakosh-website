@@ -15,6 +15,7 @@
     parts.forEach(function (p) { if (n >= p[0]) { var q = Math.floor(n / p[0]); out.push((q >= 100 ? words(q) : two(q)) + ' ' + p[1]); n %= p[0]; } });
     if (n) out.push(three(n)); return out.join(' ');
   }
+  function paras(t) { var f = document.createDocumentFragment(); String(t || '').split(/\n{2,}|\n/).forEach(function (x) { if (x.trim()) f.appendChild(el('p', '', x.trim())); }); return f; }
   function kv(rows) { var t = el('table', 'of-kv'); rows.forEach(function (r) { if (!r[1]) return; var tr = el('tr'); put(tr, el('th', '', r[0]), el('td', '', r[1])); t.appendChild(tr); }); return t; }
 
   function keyRows(d) { return [['Position', d.position], ['Department', d.department], ['Reporting to', d.reporting_to], ['Work location', d.location], ['Type of employment', d.employment_type], ['Date of joining', dmy(d.joining_date)],
@@ -32,7 +33,7 @@
   }
   function comp(d) {
     var w = el('div', 'of-comp'), t = el('table', 'of-tbl'); put(t, put(el('thead'), put(el('tr'), el('th', '', 'Component'), el('th', 'n', 'Per month'), el('th', 'n', 'Per year'))));
-    var tb = el('tbody'); (d.components || []).forEach(function (c) { put(tb, put(el('tr'), el('td', '', c.name), el('td', 'n', inr(Math.round(c.annual / 12))), el('td', 'n', inr(c.annual)))); });
+    var tb = el('tbody'); (d.components || []).forEach(function (c) { put(tb, put(el('tr'), put(el('td', ''), el('span', '', c.name), c.note ? el('small', 'of-cn', c.note) : null), el('td', 'n', inr(Math.round(c.annual / 12))), el('td', 'n', inr(c.annual)))); });
     put(tb, put(el('tr', 'tot'), el('td', '', 'Total cost to company (CTC)'), el('td', 'n', inr(Math.round(d.ctc / 12))), el('td', 'n', inr(d.ctc)))); t.appendChild(tb);
     put(w, t, el('p', 'of-words', 'Annual CTC in words: Rupees ' + words(d.ctc) + ' only.'), el('p', 'of-note', 'The amounts are before income tax and other deductions required by law. Statutory benefits such as provident fund apply as per the rules in force.'));
     return w;
@@ -52,7 +53,7 @@
     var meta = put(el('div', 'of-meta'), el('span', '', 'Ref: ' + (offer.ref_no || 'Draft')), el('span', '', dmy(d.offer_date)));
     var to = put(el('div', 'of-to'), el('b', '', d.candidate_name), d.candidate_address ? el('div', '', d.candidate_address) : null, d.candidate_email ? el('div', '', d.candidate_email) : null);
     var body = el('div', 'of-body');
-    put(body, meta, el('div', 'of-conf', 'Private and confidential'), to, el('h2', 'of-sub', 'Offer of employment: ' + (d.position || '')), el('p', '', 'Dear ' + String(d.candidate_name || '').split(' ')[0] + ','), el('p', '', d.intro));
+    put(body, meta, el('div', 'of-conf', 'Private and confidential'), to, el('h2', 'of-sub', 'Offer of employment: ' + (d.position || '')), el('p', '', 'Dear ' + String(d.candidate_name || '').split(' ')[0] + ','), paras(d.intro));
     if (t === 'modern') {
       put(body, el('p', '', 'Your annual cost to the company will be ' + inr(d.ctc) + '. The details are in Annexure A. This offer is valid until ' + dmy(d.valid_until) + '.'));
       var side = el('aside', 'of-side'); put(side, el('div', 'of-co', d.company), el('div', 'of-addr', d.company_address), el('h3', '', 'Key terms'), kv(keyRows(d)));
@@ -64,9 +65,13 @@
     var tail = el('div', 'of-tail'); put(tail, el('p', '', d.closing), sign(d)); (t === 'modern' ? p1.querySelector('.of-main') : body).appendChild(tail);
     var inner = t === 'modern' ? el('div', 'of-main2') : el('div', 'of-body');
     put(inner, el('h3', 'of-h3', 'Annexure A: Compensation'), comp(d));
-    if ((d.terms || []).length) { put(inner, el('h3', 'of-h3', 'Terms and conditions')); var ol = el('ol', 'of-terms'); d.terms.forEach(function (x) { var li = el('li'); put(li, x.title ? el('b', '', x.title + '. ') : null, document.createTextNode(x.text || '')); ol.appendChild(li); }); inner.appendChild(ol); }
-    if ((d.benefits || []).length) { put(inner, el('h3', 'of-h3', 'Annexure B: Benefits')); var ul = el('ul', 'of-list'); d.benefits.forEach(function (x) { ul.appendChild(el('li', '', x)); }); inner.appendChild(ul); }
-    if ((d.documents || []).length) { put(inner, el('h3', 'of-h3', 'Annexure C: Documents to bring on the joining date')); var ul2 = el('ul', 'of-list'); d.documents.forEach(function (x) { ul2.appendChild(el('li', '', x)); }); inner.appendChild(ul2); }
+    var L = 'B';
+    function lst(title, arr, cls) { if (!(arr || []).length) return; put(inner, el('h3', 'of-h3', title)); var u = el(cls || 'ul', 'of-list'); arr.forEach(function (x) { u.appendChild(el('li', '', x)); }); inner.appendChild(u); }
+    if ((d.responsibilities || []).length) { lst('Annexure ' + L + ': Role and responsibilities', d.responsibilities); L = String.fromCharCode(L.charCodeAt(0) + 1); }
+    if ((d.terms || []).length) { put(inner, el('h3', 'of-h3', 'Terms and conditions')); var ol = el('ol', 'of-terms'); d.terms.forEach(function (x) { var li = el('li'); put(li, x.title ? el('b', 'of-tt', x.title) : null, el('span', 'of-tx', x.text || '')); ol.appendChild(li); }); inner.appendChild(ol); }
+    if ((d.benefits || []).length) { lst('Annexure ' + L + ': Benefits', d.benefits); L = String.fromCharCode(L.charCodeAt(0) + 1); }
+    if ((d.documents || []).length) { lst('Annexure ' + L + ': Documents to bring on the joining date', d.documents); L = String.fromCharCode(L.charCodeAt(0) + 1); }
+    lst('What happens next', d.next_steps, 'ol');
     inner.appendChild(accept(d, o));
     if (t !== 'modern') p2.appendChild(el('div', 'of-run', d.company + ' · ' + (offer.ref_no || 'Draft') + ' · ' + d.candidate_name));
     p2.appendChild(inner);

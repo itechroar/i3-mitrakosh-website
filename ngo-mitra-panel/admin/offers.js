@@ -4,7 +4,7 @@
   'use strict';
   var LABEL = { draft: 'Draft', pending: 'Waiting for approval', approved: 'Approved', sent: 'Sent to candidate', accepted: 'Accepted', declined: 'Declined', withdrawn: 'Withdrawn' };
   var TONE = { accepted: 'ok', declined: 'bad', withdrawn: 'bad' };
-  var STD = [['Basic salary', .40], ['House rent allowance', .20], ['Special allowance', .30], ['Employer provident fund', .10]];
+  var STD = [['Basic salary', .40, 'The fixed base of your pay. Provident fund, gratuity and other benefits are worked out from it.'], ['House rent allowance', .20, 'Paid to help with housing cost. Part of it may be tax-exempt if you pay rent and submit proof.'], ['Special allowance', .30, 'The balance of your fixed pay, paid monthly and taxable.'], ['Employer provident fund', .10, 'The company\'s contribution to your provident fund account. It is not paid in cash, but it is part of your CTC.']];
 
   root.I3OfferAdmin = { view: function (c) {
     var h = c.h, api = c.api, toast = c.toast, fail = c.fail, can = c.can, clear = c.clear, modal = c.modal, confirmBox = c.confirmBox, staff = c.mode === 'staff';
@@ -65,7 +65,7 @@
       var D = full ? full.data : Object.assign({ candidate_name: '', candidate_email: '', candidate_mobile: '', candidate_address: '', position: '', department: '', location: '', reporting_to: '', ctc: 0,
         company: list.settings.company, company_address: list.settings.address, signatory_name: list.settings.signatory, signatory_title: list.settings.signatory_title, terms: list.terms,
         components: [] }, list.blank);
-      var tpl = full ? off.template : 'classic', comps = (D.components || []).map(function (x) { return { name: x.name, annual: x.annual }; }), terms = (D.terms || []).map(function (x) { return { title: x.title, text: x.text }; });
+      var tpl = full ? off.template : 'classic', comps = (D.components || []).map(function (x) { return { name: x.name, annual: x.annual, note: x.note || '' }; }), terms = (D.terms || []).map(function (x) { return { title: x.title, text: x.text }; });
       var F = {}, E = {}, readOnly = frozen || !can('offers.manage');
 
       box.appendChild(h('div', { 'class': 'ofbar' }, h('button', { type: 'button', 'class': 'sec sm', onclick: showList }, 'Back to all offers'), h('span', { 'class': 'sp' }), off ? pill(status) : null));
@@ -98,7 +98,8 @@
           var n = h('input', { type: 'text', maxlength: 60, value: x.name, 'aria-label': 'Component name' }), a = h('input', { type: 'number', min: 0, value: x.annual, 'aria-label': 'Yearly amount' });
           n.disabled = a.disabled = readOnly; n.addEventListener('input', function () { x.name = n.value; refresh(); }); a.addEventListener('input', function () { x.annual = a.value === '' ? 0 : Number(a.value); upTot(); refresh(); });
           var rm = h('button', { type: 'button', 'class': 'sec sm', 'aria-label': 'Remove component', onclick: function () { comps.splice(i, 1); paintComps(); refresh(); } }, 'Remove'); rm.disabled = readOnly;
-          cbox.appendChild(h('div', { 'class': 'ofrow' }, n, a, rm));
+          var nt = h('input', { type: 'text', maxlength: 240, value: x.note || '', placeholder: 'Short explanation shown under the name (optional)', 'aria-label': 'Component explanation', 'class': 'ofnote' }); nt.disabled = readOnly; nt.addEventListener('input', function () { x.note = nt.value; refresh(); });
+          cbox.appendChild(h('div', { 'class': 'ofrow' }, n, a, rm, nt));
         });
         upTot();
       }
@@ -106,7 +107,7 @@
       F.ctc.addEventListener('input', upTot);
       var split = h('button', { type: 'button', 'class': 'sec sm', onclick: function () {
         var c = Number(F.ctc.value) || 0; if (!c) return toast('Enter the CTC first.', true);
-        var rest = c; comps = STD.map(function (p, i) { var v = i === STD.length - 1 ? rest : Math.round(c * p[1]); rest -= v; return { name: p[0], annual: v }; }); paintComps(); refresh();
+        var rest = c; comps = STD.map(function (p, i) { var v = i === STD.length - 1 ? rest : Math.round(c * p[1]); rest -= v; return { name: p[0], annual: v, note: p[2] }; }); paintComps(); refresh();
       } }, 'Split CTC automatically'); split.disabled = readOnly;
       var addc = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { comps.push({ name: '', annual: 0 }); paintComps(); } }, 'Add component'); addc.disabled = readOnly;
       left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Salary'), ctcL, h('div', { 'class': 'ofrow ofhd' }, h('span', null, 'Component'), h('span', null, 'Yearly amount'), h('span')), cbox, tot, cerr, h('div', { 'class': 'ofbar' }, addc, split)));
@@ -115,7 +116,7 @@
       // terms
       var lists = {};
       function lines(k, label, hint) { var t = h('textarea', { rows: 6, maxlength: 3000, 'aria-label': label }); t.value = (D[k] || []).join('\n'); t.disabled = readOnly; t.addEventListener('input', refresh); lists[k] = t; E[k] = h('small', { 'class': 'ferr' }); return h('label', { 'class': 'f wide' }, label, h('small', { 'class': 'sub' }, hint), t, E[k]); }
-      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Benefits and joining documents'), lines('benefits', 'Benefits (Annexure B)', 'One benefit per line. Leave empty to leave the annexure out.'), lines('documents', 'Documents to bring (Annexure C)', 'One item per line.')));
+      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Role, benefits and joining'), lines('responsibilities', 'Role and responsibilities', 'One duty per line. Shown as an annexure.'), lines('benefits', 'Benefits', 'One benefit per line. Leave empty to leave the annexure out.'), lines('documents', 'Documents to bring', 'One item per line.'), lines('next_steps', 'What happens next', 'Numbered steps shown at the end of the letter.')));
       var tbox = h('div', null);
       function paintTerms() {
         clear(tbox);
@@ -129,7 +130,7 @@
       var addt = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { terms.push({ title: '', text: '' }); paintTerms(); } }, 'Add term'); addt.disabled = readOnly;
       var rst = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { terms = list.terms.map(function (x) { return { title: x.title, text: x.text }; }); paintTerms(); refresh(); } }, 'Use standard terms'); rst.disabled = readOnly;
       E.terms = h('small', { 'class': 'ferr' });
-      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Wording'), h('div', { 'class': 'ofg' }, field('intro', 'Opening paragraph', { area: 1, rows: 4, wide: 1, max: 1500 }), field('closing', 'Closing paragraph', { area: 1, rows: 3, wide: 1, max: 800 })),
+      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Wording'), h('div', { 'class': 'ofg' }, field('intro', 'Opening paragraphs (blank line starts a new paragraph)', { area: 1, rows: 7, wide: 1, max: 1500 }), field('closing', 'Closing paragraph', { area: 1, rows: 3, wide: 1, max: 800 })),
         h('h3', null, 'Terms and conditions'), tbox, E.terms, h('div', { 'class': 'ofbar' }, addt, rst)));
       paintTerms();
       left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Company and signatory'), h('div', { 'class': 'ofg' }, field('company', 'Company name'), field('company_address', 'Company address', { max: 300 }), field('signatory_name', 'Signatory name'), field('signatory_title', 'Signatory title'))));
@@ -138,7 +139,7 @@
       var prev = h('div', { 'class': 'ofprev' }), timer = null;
       function lines2(k) { return lists[k].value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
       function read() {
-        var d = { benefits: lines2('benefits'), documents: lines2('documents'), components: comps.map(function (x) { return { name: x.name, annual: Number(x.annual) || 0 }; }).filter(function (x) { return x.name || x.annual; }), terms: terms.filter(function (x) { return x.title || x.text; }) };
+        var d = { benefits: lines2('benefits'), documents: lines2('documents'), responsibilities: lines2('responsibilities'), next_steps: lines2('next_steps'), components: comps.map(function (x) { return { name: x.name, annual: Number(x.annual) || 0, note: x.note || '' }; }).filter(function (x) { return x.name || x.annual; }), terms: terms.filter(function (x) { return x.title || x.text; }) };
         Object.keys(F).forEach(function (k) { d[k] = F[k].value; });
         ['ctc', 'probation_months', 'notice_days'].forEach(function (k) { d[k] = F[k].value === '' ? '' : Number(F[k].value); });
         return d;
