@@ -26,6 +26,11 @@
     if (t === 'executive') put(h, put(el('div', 'of-hd'), name, adr), mono);
     else if (t === 'elegant') put(h, mono, name, adr, el('div', 'of-title', 'Letter of offer'));
     else if (t === 'corporate') put(h, mono, put(el('div', 'of-hd'), name, adr), put(el('div', 'of-refbox'), el('small', '', 'Offer ref'), el('b', '', d._ref || '')));
+    else if (t === 'royal') put(h, mono, name, adr, put(el('div', 'of-orn'), el('i'), el('b', '', '\u25C6'), el('i')), el('div', 'of-title', 'Offer of Employment'));
+    else if (t === 'minimal') put(h, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer letter'));
+    else if (t === 'swiss') put(h, put(el('div', 'of-sq')), put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer of employment'));
+    else if (t === 'sunrise') put(h, mono, put(el('div', 'of-hd'), name, adr));
+    else if (t === 'legal') put(h, name, adr, el('div', 'of-rule2'), el('div', 'of-title', 'Letter of Offer'));
     else if (t === 'tech') put(h, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer letter'));
     else if (t === 'formal') put(h, mono, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer of Employment'));
     else put(h, name, adr);

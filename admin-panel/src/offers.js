@@ -18,6 +18,11 @@ const TEMPLATES = [
   { key: 'elegant', name: 'Elegant bordered', note: 'Double-bordered page with a monogram. Calm and ceremonial.' },
   { key: 'corporate', name: 'Corporate band', note: 'Blue accent bar, reference panel and striped tables.' },
   { key: 'tech', name: 'Tech gradient', note: 'Dark gradient header and card-style key terms. For product and IT teams.' },
+  { key: 'royal', name: 'Royal crest', note: 'Maroon and gold crest with an ornamental divider. Ceremonial and premium.' },
+  { key: 'minimal', name: 'Minimal mono', note: 'Black and white, lots of space, small and precise. For design-led firms.' },
+  { key: 'swiss', name: 'Swiss grid', note: 'Bold left-aligned header with a red marker and a strict grid.' },
+  { key: 'sunrise', name: 'Sunrise warm', note: 'Warm orange accents with a coloured side edge. Friendly and energetic.' },
+  { key: 'legal', name: 'Legal formal', note: 'Double rules, justified serif text and upper-case headings, like a deed.' },
 ];
 const DEFAULT_BENEFITS = ['Provident fund and gratuity as per law', 'Group medical insurance for you and your family', 'Group accident cover', 'Paid leave and public holidays as per company policy', 'Maternity and paternity benefits as per law', 'Learning budget and paid certification support', 'Laptop and accessories for work'];
 const DEFAULT_RESPONSIBILITIES = ['Design, build and maintain the features assigned to your team, to the quality standard of the company', 'Write clear, tested and documented work, and take part in reviews of your own and others\' work', 'Plan your tasks with your manager, give regular status updates and raise risks early', 'Work with other teams and, where needed, with clients, in a polite and professional way', 'Keep learning, and share what you learn with the team', 'Follow security, privacy and quality processes in every task'];
