@@ -26,3 +26,6 @@ Email needs the SMTP lines in `.env`. Without SMTP, choose "Get a link" and shar
 
 ## Settings
 "Letter settings" holds the default company, address, signatory and how many days an offer stays valid.
+
+## Company details block
+The header and footer of every template use one company block: logo, name, tagline, registered office, phone, email and website, with CIN and GSTIN in the footer of every page. The signature image and company seal print beside the signatory. Defaults come from the company letterhead (Exit documents > Letterhead and signature), plus the tagline and GSTIN in Letter settings. Each letter keeps its own copy, so changing the letterhead later does not alter letters already sent. In the editor, "Company details" lets you change any field for one letter and tick which images to show. Images must come from the gallery; CIN and GSTIN formats are checked.

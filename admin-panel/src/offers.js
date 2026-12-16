@@ -64,6 +64,15 @@ function check(raw) {
   text('intro', 'Opening paragraph', 1500, false); text('closing', 'Closing paragraph', 800, false);
   text('signatory_name', 'Signatory name', 100, true); text('signatory_title', 'Signatory title', 100, true);
   text('company', 'Company name', 160, true); text('company_address', 'Company address', 300, false);
+  text('company_tagline', 'Tagline', 100, false); text('company_phone', 'Company phone', 40, false); text('company_website', 'Website', 120, false);
+  text('company_cin', 'CIN', 25, false); text('company_gstin', 'GSTIN', 20, false); text('company_email', 'Company email', 160, false);
+  d.company_cin = d.company_cin.toUpperCase(); d.company_gstin = d.company_gstin.toUpperCase();
+  if (d.company_cin && !/^[A-Z0-9]{10,25}$/.test(d.company_cin)) e.company_cin = 'Use letters and digits only, for example U72900MH2015PTC000000.';
+  if (d.company_gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/.test(d.company_gstin)) e.company_gstin = 'A GSTIN has 15 characters, for example 27ABCDE1234F1Z5.';
+  if (d.company_email && !V.email(d.company_email).ok) e.company_email = 'Enter a valid email address.';
+  if (d.company_website && !/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/[\w\-./%?=&#]*)?$/i.test(d.company_website)) e.company_website = 'Enter a website such as www.example.com.';
+  if (d.company_phone && !/^[+\d][\d\s()-]{6,}$/.test(d.company_phone)) e.company_phone = 'Enter a valid phone number.';
+  for (const k of ['company_logo', 'company_signature', 'company_seal']) { const v = S(b[k], 80); if (v && !/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|gif)$/.test(v)) e[k] = 'Choose the image from the gallery.'; d[k] = v; }
   for (const k of ['offer_date', 'joining_date', 'valid_until']) { d[k] = S(b[k], 10); if (!isDate(d[k])) e[k] = 'Enter a valid date.'; }
   if (!e.offer_date && !e.joining_date && d.joining_date < d.offer_date) e.joining_date = 'Joining date cannot be before the offer date.';
   if (!e.offer_date && !e.valid_until && d.valid_until < d.offer_date) e.valid_until = 'The offer cannot expire before it is made.';
@@ -98,11 +107,13 @@ function check(raw) {
   return Object.keys(e).length ? { errors: e } : { data: d };
 }
 
-const settingsKeys = ['company', 'address', 'signatory', 'signatory_title', 'valid_days'];
+const settingsKeys = ['company', 'address', 'tagline', 'gstin', 'signatory', 'signatory_title', 'valid_days'];
 async function defaults() {
   const s = {}; (await q("SELECT key, value FROM settings WHERE key LIKE 'offer_%'")).rows.forEach((r) => { s[r.key.slice(6)] = r.value; });
+  const lh = {}; (await q("SELECT key, value FROM settings WHERE key LIKE 'lh\\_%'")).rows.forEach((r) => { lh[r.key.slice(3)] = r.value; });
+  const co = { company: s.company || lh.company || 'I3 Mitrakosh Infotech Private Limited', company_address: s.address || lh.address || '2nd Floor, Sample Tower, Pune 411001, Maharashtra', company_tagline: s.tagline || '', company_cin: lh.cin || '', company_gstin: s.gstin || '', company_phone: lh.phone || '', company_email: lh.email || '', company_website: lh.website || '', company_logo: lh.logo || '', company_signature: lh.signature || '', company_seal: lh.seal || '' };
   const today = new Date().toISOString().slice(0, 10), add = (n) => { const x = new Date(today + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-  return { settings: { company: s.company || 'I3 Mitrakosh Infotech Private Limited', address: s.address || '2nd Floor, Sample Tower, Pune 411001, Maharashtra', signatory: s.signatory || 'Meera Kulkarni', signatory_title: s.signatory_title || 'Head of Human Resources', valid_days: Number(s.valid_days) || 7 },
+  return { settings: { company: co.company, address: co.company_address, tagline: co.company_tagline, gstin: co.company_gstin, signatory: s.signatory || lh.signatory || 'Meera Kulkarni', signatory_title: s.signatory_title || lh.title || 'Head of Human Resources', valid_days: Number(s.valid_days) || 7 }, company_defaults: co,
     terms: DEFAULT_TERMS, benefits: DEFAULT_BENEFITS, documents: DEFAULT_DOCUMENTS, responsibilities: DEFAULT_RESPONSIBILITIES, next_steps: DEFAULT_NEXT_STEPS, today, templates: TEMPLATES,
     blank: { benefits: DEFAULT_BENEFITS, documents: DEFAULT_DOCUMENTS, responsibilities: DEFAULT_RESPONSIBILITIES, next_steps: DEFAULT_NEXT_STEPS, offer_date: today, valid_until: add(Number(s.valid_days) || 7), joining_date: add(30), probation_months: 6, notice_days: 60, employment_type: 'Full-time, permanent', working_hours: '9:30 am to 6:30 pm, Monday to Friday', intro: 'Thank you for the time you gave us during the selection process. We enjoyed meeting you, and we were impressed by your skills, your experience and the way you approach problems. We are pleased to offer you the position described below.\n\nThis letter sets out the main terms of your employment. The key terms are on this page, your pay is explained in Annexure A, and the detailed conditions follow. Please read all of it before you accept.', closing: 'We believe you will do well with us, and we look forward to welcoming you on your joining date. If you have any question about this letter, please write to the HR team before you accept.' } };
 }
@@ -127,7 +138,7 @@ function makeRouter(opt) {
     res.json({ offers: rows, ...(await defaults()) });
   }));
   r.put('/settings', wrap(async (req, res) => {
-    const b = req.body || {}, v = { company: S(b.company, 160), address: S(b.address, 300), signatory: S(b.signatory, 100), signatory_title: S(b.signatory_title, 100), valid_days: String(Math.min(60, Math.max(1, parseInt(b.valid_days, 10) || 7))) };
+    const b = req.body || {}, v = { company: S(b.company, 160), address: S(b.address, 300), tagline: S(b.tagline, 100), gstin: S(b.gstin, 20).toUpperCase(), signatory: S(b.signatory, 100), signatory_title: S(b.signatory_title, 100), valid_days: String(Math.min(60, Math.max(1, parseInt(b.valid_days, 10) || 7))) };
     if (!v.company || !v.signatory || !v.signatory_title) return bad(res, 'Company, signatory name and title are required.');
     for (const k of settingsKeys) await q('INSERT INTO settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', ['offer_' + k, v[k]]);
     await log(req, 'offer settings changed', v.company);

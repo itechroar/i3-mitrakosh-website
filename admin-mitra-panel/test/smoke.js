@@ -659,6 +659,11 @@ console.log('Privacy requests');
   r = await call('POST', '/api/admin/offers/' + oid2 + '/withdraw', {}, 'a'); ok('withdraw', r.status === 200);
   r = await call('DELETE', '/api/admin/offers/' + oid2, null, 'a'); ok('withdrawn offer can be deleted', r.status === 200);
   r = await call('PUT', '/api/admin/offers/settings', { company: 'I3 Test Co', address: 'Pune', signatory: 'A. Rao', signatory_title: 'HR Head', valid_days: 10 }, 'a'); r = await call('GET', '/api/admin/offers', null, 'a'); ok('letter settings saved', r.json.settings.signatory === 'A. Rao' && r.json.settings.valid_days === 10);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, company_gstin: '123' } }, 'a'); ok('bad GSTIN refused', r.status === 422 && r.json.errors.company_gstin);
+  r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, company_logo: 'http://evil/x.png' } }, 'a'); ok('logo must come from the gallery', r.status === 422 && r.json.errors.company_logo);
+  r = await call('POST', '/api/admin/offers', { template: 'royal', data: { ...OF, company_gstin: '27abcde1234f1z5', company_cin: 'u72900mh2015ptc000000', company_phone: '+91 20 0000 0000', company_email: 'hr@example.com', company_website: 'www.example.com', company_tagline: 'Software that works', company_logo: '/uploads/aa11bb.png' } }, 'a'); ok('company details saved with the letter', r.status === 200);
+  r = await call('GET', '/api/admin/offers/' + r.json.id, null, 'a'); ok('company details stored in upper case and kept', r.json.data.company_gstin === '27ABCDE1234F1Z5' && r.json.data.company_cin === 'U72900MH2015PTC000000' && r.json.data.company_logo === '/uploads/aa11bb.png');
+  r = await call('GET', '/api/admin/offers', null, 'a'); ok('company defaults come from the letterhead', r.json.company_defaults && 'company_logo' in r.json.company_defaults && r.json.settings.company);
   r = await call('GET', '/offer/'); ok('candidate page served', r.status === 200);
   r = await call('GET', '/robots.txt'); ok('offer pages hidden from search', /Disallow: \/offer\//.test(r.text || ''));
   // HR department panel

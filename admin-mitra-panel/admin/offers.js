@@ -44,9 +44,9 @@
     function letterSettings() {
       var s = list.settings, f = {};
       function inp(k, label, type, max) { f[k] = h('input', { type: type || 'text', maxlength: max || 160, value: s[k] }); return h('label', { 'class': 'f' }, label, f[k]); }
-      var body = h('div', null, inp('company', 'Company name'), inp('address', 'Company address', 'text', 300), inp('signatory', 'Signatory name', 'text', 100), inp('signatory_title', 'Signatory title', 'text', 100), inp('valid_days', 'Days an offer stays valid', 'number', 3), h('p', { 'class': 'sub' }, 'These fill every new letter. Existing letters keep what they have.'));
+      var body = h('div', null, h('p', { 'class': 'sub' }, 'Logo, CIN, phone, email, website, signature and seal come from the company letterhead (Exit documents > Letterhead and signature).'), inp('company', 'Company name'), inp('address', 'Registered office address', 'text', 300), inp('tagline', 'Tagline (optional)', 'text', 100), inp('gstin', 'GSTIN (optional)', 'text', 20), inp('signatory', 'Signatory name', 'text', 100), inp('signatory_title', 'Signatory title', 'text', 100), inp('valid_days', 'Days an offer stays valid', 'number', 3), h('p', { 'class': 'sub' }, 'These fill every new letter. Existing letters keep what they have.'));
       var m, ok = h('button', { type: 'button', onclick: function () {
-        ok.disabled = true; api('PUT', '/offers/settings', { company: f.company.value, address: f.address.value, signatory: f.signatory.value, signatory_title: f.signatory_title.value, valid_days: f.valid_days.value }).then(function () { m.close(); toast('Saved'); showList(); }).catch(function (e) { ok.disabled = false; fail(e); });
+        ok.disabled = true; api('PUT', '/offers/settings', { company: f.company.value, address: f.address.value, tagline: f.tagline.value, gstin: f.gstin.value, signatory: f.signatory.value, signatory_title: f.signatory_title.value, valid_days: f.valid_days.value }).then(function () { m.close(); toast('Saved'); showList(); }).catch(function (e) { ok.disabled = false; fail(e); });
       } }, 'Save');
       m = modal('Letter settings', body, [h('button', { type: 'button', 'class': 'sec', onclick: function () { m.close(); } }, 'Cancel'), ok]);
     }
@@ -63,7 +63,7 @@
       clear(box);
       var off = full ? full.offer : null, status = off ? off.status : 'draft', frozen = ['accepted', 'declined', 'withdrawn'].indexOf(status) > -1;
       var D = full ? full.data : Object.assign({ candidate_name: '', candidate_email: '', candidate_mobile: '', candidate_address: '', position: '', department: '', location: '', reporting_to: '', ctc: 0,
-        company: list.settings.company, company_address: list.settings.address, signatory_name: list.settings.signatory, signatory_title: list.settings.signatory_title, terms: list.terms,
+        company: list.settings.company, company_address: list.settings.address, company_tagline: list.settings.tagline, company_cin: list.company_defaults.company_cin, company_gstin: list.settings.gstin, company_phone: list.company_defaults.company_phone, company_email: list.company_defaults.company_email, company_website: list.company_defaults.company_website, company_logo: list.company_defaults.company_logo, company_signature: list.company_defaults.company_signature, company_seal: list.company_defaults.company_seal, signatory_name: list.settings.signatory, signatory_title: list.settings.signatory_title, terms: list.terms,
         components: [] }, list.blank);
       var tpl = full ? off.template : 'classic', comps = (D.components || []).map(function (x) { return { name: x.name, annual: x.annual, note: x.note || '' }; }), terms = (D.terms || []).map(function (x) { return { title: x.title, text: x.text }; });
       var F = {}, E = {}, readOnly = frozen || !can('offers.manage');
@@ -133,14 +133,24 @@
       left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Wording'), h('div', { 'class': 'ofg' }, field('intro', 'Opening paragraphs (blank line starts a new paragraph)', { area: 1, rows: 7, wide: 1, max: 1500 }), field('closing', 'Closing paragraph', { area: 1, rows: 3, wide: 1, max: 800 })),
         h('h3', null, 'Terms and conditions'), tbox, E.terms, h('div', { 'class': 'ofbar' }, addt, rst)));
       paintTerms();
-      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Company and signatory'), h('div', { 'class': 'ofg' }, field('company', 'Company name'), field('company_address', 'Company address', { max: 300 }), field('signatory_name', 'Signatory name'), field('signatory_title', 'Signatory title'))));
+      var imgs = { company_logo: D.company_logo || '', company_signature: D.company_signature || '', company_seal: D.company_seal || '' }, avail = full ? {} : {};
+      function imgTick(k, label) {
+        var have = (list.company_defaults || {})[k] || imgs[k]; if (!have) return null; avail[k] = have;
+        var cb = h('input', { type: 'checkbox' }); cb.checked = !!imgs[k]; cb.disabled = readOnly;
+        cb.addEventListener('change', function () { imgs[k] = cb.checked ? avail[k] : ''; refresh(); });
+        return h('label', { 'class': 'ofimg' }, cb, h('img', { src: have, alt: '' }), h('span', null, label));
+      }
+      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Company details'), h('p', { 'class': 'sub' }, 'Printed in the letter header and in the footer of every page.'),
+        h('div', { 'class': 'ofg' }, field('company', 'Company name'), field('company_tagline', 'Tagline (optional)', { max: 100 }), field('company_address', 'Registered office address', { max: 300, wide: 1 }), field('company_cin', 'CIN', { max: 25 }), field('company_gstin', 'GSTIN (optional)', { max: 20 }), field('company_phone', 'Phone', { max: 40 }), field('company_email', 'Email', { max: 160 }), field('company_website', 'Website', { max: 120 })),
+        h('div', { 'class': 'ofimgs' }, imgTick('company_logo', 'Show logo'), imgTick('company_signature', 'Show signature image'), imgTick('company_seal', 'Show company seal'))));
+      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Signatory'), h('div', { 'class': 'ofg' }, field('signatory_name', 'Signatory name'), field('signatory_title', 'Signatory title'))));
 
       // preview
       var prev = h('div', { 'class': 'ofprev' }), timer = null;
       function lines2(k) { return lists[k].value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
       function read() {
         var d = { benefits: lines2('benefits'), documents: lines2('documents'), responsibilities: lines2('responsibilities'), next_steps: lines2('next_steps'), components: comps.map(function (x) { return { name: x.name, annual: Number(x.annual) || 0, note: x.note || '' }; }).filter(function (x) { return x.name || x.annual; }), terms: terms.filter(function (x) { return x.title || x.text; }) };
-        Object.keys(F).forEach(function (k) { d[k] = F[k].value; });
+        Object.keys(F).forEach(function (k) { d[k] = F[k].value; }); Object.keys(imgs).forEach(function (k) { d[k] = imgs[k]; });
         ['ctc', 'probation_months', 'notice_days'].forEach(function (k) { d[k] = F[k].value === '' ? '' : Number(F[k].value); });
         return d;
       }

@@ -20,9 +20,28 @@
 
   function keyRows(d) { return [['Position', d.position], ['Department', d.department], ['Reporting to', d.reporting_to], ['Work location', d.location], ['Type of employment', d.employment_type], ['Date of joining', dmy(d.joining_date)],
     ['Probation', d.probation_months ? d.probation_months + ' months' : 'None'], ['Notice period', d.notice_days != null ? d.notice_days + ' days' : ''], ['Working hours', d.working_hours]]; }
+  function safeImg(u) { return /^\/uploads\/[a-f0-9]+\.(png|jpg|webp|gif)$/.test(String(u || '')) ? u : ''; }
+  function logoMark(d) {
+    var u = safeImg(d.company_logo);
+    if (u) { var i = el('img', 'of-mark of-logo'); i.src = u; i.alt = d.company + ' logo'; return i; }
+    return put(el('div', 'of-mark'), el('b', '', String(d.company || 'AM').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()));
+  }
+  function contactLine(d) { return [d.company_phone, d.company_email, d.company_website].filter(Boolean).join('   |   '); }
+  function addrBlock(d) {
+    var a = el('div', 'of-addr');
+    if (d.company_tagline) a.appendChild(el('div', 'of-tag', d.company_tagline));
+    if (d.company_address) a.appendChild(el('div', '', d.company_address));
+    var c = contactLine(d); if (c) a.appendChild(el('div', 'of-contact', c));
+    return a;
+  }
+  function foot(d) {
+    var f = el('footer', 'of-foot'), ids = [d.company_cin ? 'CIN ' + d.company_cin : '', d.company_gstin ? 'GSTIN ' + d.company_gstin : ''].filter(Boolean).join('   |   ');
+    put(f, el('div', 'of-fl', 'Registered office: ' + (d.company_address || '')), ids ? el('div', '', ids) : null, contactLine(d) ? el('div', '', contactLine(d)) : null);
+    return f;
+  }
   function header(d, t) {
-    var h = el('div', 'of-head'), name = el('div', 'of-co', d.company), adr = el('div', 'of-addr', d.company_address);
-    var mono = put(el('div', 'of-mark'), el('b', '', String(d.company || 'AM').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()));
+    var h = el('div', 'of-head'), name = el('div', 'of-co', d.company), adr = addrBlock(d);
+    var mono = logoMark(d);
     if (t === 'executive') put(h, put(el('div', 'of-hd'), name, adr), mono);
     else if (t === 'elegant') put(h, mono, name, adr, el('div', 'of-title', 'Letter of offer'));
     else if (t === 'corporate') put(h, mono, put(el('div', 'of-hd'), name, adr), put(el('div', 'of-refbox'), el('small', '', 'Offer ref'), el('b', '', d._ref || '')));
@@ -34,6 +53,10 @@
     else if (t === 'tech') put(h, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer letter'));
     else if (t === 'formal') put(h, mono, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer of Employment'));
     else put(h, name, adr);
+    if (safeImg(d.company_logo) && !h.querySelector('.of-logo')) {
+      var lg = logoMark(d), sq = h.querySelector('.of-sq');
+      if (sq) h.replaceChild(lg, sq); else h.insertBefore(lg, h.firstChild);
+    }
     return h;
   }
   function comp(d) {
@@ -43,7 +66,13 @@
     put(w, t, el('p', 'of-words', 'Annual CTC in words: Rupees ' + words(d.ctc) + ' only.'), el('p', 'of-note', 'The amounts are before income tax and other deductions required by law. Statutory benefits such as provident fund apply as per the rules in force.'));
     return w;
   }
-  function sign(d) { var s = el('div', 'of-sign'); put(s, el('p', '', 'For ' + d.company), el('div', 'of-line'), el('b', '', d.signatory_name), el('span', '', d.signatory_title)); return s; }
+  function sign(d) {
+    var s = el('div', 'of-sign'), sg = safeImg(d.company_signature), sl = safeImg(d.company_seal), area = el('div', 'of-sigarea');
+    if (sg) { var i = el('img', 'of-sigimg'); i.src = sg; i.alt = 'Signature'; area.appendChild(i); }
+    put(s, el('p', '', 'For ' + d.company), area, el('div', 'of-line'), el('b', '', d.signatory_name), el('span', '', d.signatory_title));
+    if (sl) { var k = el('img', 'of-seal'); k.src = sl; k.alt = 'Company seal'; s.appendChild(k); }
+    return s;
+  }
   function accept(d, o) {
     var a = el('div', 'of-accept'); put(a, el('h4', '', 'Acceptance'), el('p', '', 'I, ' + d.candidate_name + ', have read and accept this offer and its terms. I will join on ' + dmy(d.joining_date) + '.'));
     if (o && o.accepted) put(a, el('p', 'of-done', 'Accepted online by ' + o.accepted.name + ' on ' + dmy(o.accepted.at) + '.'));
@@ -61,7 +90,7 @@
     put(body, meta, el('div', 'of-conf', 'Private and confidential'), to, el('h2', 'of-sub', 'Offer of employment: ' + (d.position || '')), el('p', '', 'Dear ' + String(d.candidate_name || '').split(' ')[0] + ','), paras(d.intro));
     if (t === 'modern') {
       put(body, el('p', '', 'Your annual cost to the company will be ' + inr(d.ctc) + '. The details are in Annexure A. This offer is valid until ' + dmy(d.valid_until) + '.'));
-      var side = el('aside', 'of-side'); put(side, el('div', 'of-co', d.company), el('div', 'of-addr', d.company_address), el('h3', '', 'Key terms'), kv(keyRows(d)));
+      var side = el('aside', 'of-side'); put(side, safeImg(d.company_logo) ? logoMark(d) : null, el('div', 'of-co', d.company), addrBlock(d), el('h3', '', 'Key terms'), kv(keyRows(d)));
       put(p1, side, put(el('div', 'of-main'), body));
     } else {
       put(body, el('h3', 'of-h3', 'Key terms'), kv(keyRows(d)), el('p', '', 'Your annual cost to the company will be ' + inr(d.ctc) + '. The details are in Annexure A. This offer is valid until ' + dmy(d.valid_until) + '.'));
@@ -80,6 +109,7 @@
     inner.appendChild(accept(d, o));
     if (t !== 'modern') p2.appendChild(el('div', 'of-run', d.company + ' · ' + (offer.ref_no || 'Draft') + ' · ' + d.candidate_name));
     p2.appendChild(inner);
+    p1.appendChild(foot(d)); p2.appendChild(foot(d));
     put(sheet, p1, p2); return sheet;
   }
   function print(offer, o) {
