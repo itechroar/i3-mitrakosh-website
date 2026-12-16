@@ -14,15 +14,25 @@ const TEMPLATES = [
   { key: 'classic', name: 'Classic letterhead', note: 'Centred letterhead, serif text, a quiet and traditional look.' },
   { key: 'modern', name: 'Modern sidebar', note: 'Coloured side panel with the key terms, clean sans-serif text.' },
   { key: 'formal', name: 'Formal boxed', note: 'Boxed header and a ruled key-terms table. Suits larger companies.' },
+  { key: 'executive', name: 'Executive navy', note: 'Full-width navy header with a gold rule and serif text. For senior roles.' },
+  { key: 'elegant', name: 'Elegant bordered', note: 'Double-bordered page with a monogram. Calm and ceremonial.' },
+  { key: 'corporate', name: 'Corporate band', note: 'Blue accent bar, reference panel and striped tables.' },
+  { key: 'tech', name: 'Tech gradient', note: 'Dark gradient header and card-style key terms. For product and IT teams.' },
 ];
+const DEFAULT_BENEFITS = ['Provident fund and gratuity as per law', 'Group medical insurance for you and your family', 'Group accident cover', 'Paid leave and public holidays as per company policy', 'Maternity and paternity benefits as per law', 'Learning budget and paid certification support', 'Laptop and accessories for work'];
+const DEFAULT_DOCUMENTS = ['Two passport-size photographs', 'Proof of identity (Aadhaar or passport) and PAN card', 'Proof of address', 'Education certificates and mark sheets', 'Relieving letter and last three payslips from your previous employer', 'Bank account details for salary credit'];
 const DEFAULT_TERMS = [
   { title: 'Employment and probation', text: 'This offer is for a full-time position. You will be on probation for the period stated above. On satisfactory completion, your employment is confirmed in writing.' },
   { title: 'Place of work', text: 'You will be based at the location stated above. The company may transfer you to any other office or client site in India, with reasonable notice.' },
   { title: 'Working hours and leave', text: 'Your working hours and the leave you may take are as set out in the company policy in force from time to time.' },
   { title: 'Confidentiality and ownership of work', text: 'You will keep company and client information confidential during and after employment. All work you create in the course of employment belongs to the company.' },
+  { title: 'Variable pay and revisions', text: 'Any variable pay, bonus or increment is at the discretion of the company and depends on company and individual performance. A salary review happens once a year as per company policy.' },
   { title: 'Documents and background verification', text: 'This offer depends on satisfactory background verification and on you producing original identity, address, education and previous employment documents, including the relieving letter from your last employer, on or before your joining date.' },
   { title: 'Notice and termination', text: 'After confirmation, either side may end the employment by giving the notice stated above, or salary in lieu of notice. The company may end employment without notice for serious misconduct.' },
+  { title: 'Outside work and conflict of interest', text: 'During employment you will not take up any other paid work, or work for a competitor or client of the company, without written permission.' },
+  { title: 'Data protection', text: 'You will handle personal data according to the Digital Personal Data Protection Act, 2023 and the company data protection policy, and report any data incident at once.' },
   { title: 'Code of conduct', text: 'You will follow the company code of conduct and the policies shared with you, including those on information security and the prevention of sexual harassment at the workplace.' },
+  { title: 'Acceptance and joining', text: 'Please sign and return this letter, or accept it online, before the validity date. If you do not join on the stated date without prior agreement, the offer may be withdrawn.' },
   { title: 'Governing law', text: 'This letter is governed by the laws of India. Courts at the company\'s registered office city have jurisdiction.' },
 ];
 const S = (v, n) => clean(v, n).trim();
@@ -67,6 +77,13 @@ function check(raw) {
     if (b.terms.length > 20) e.terms = 'Use at most 20 terms.';
     for (const t of b.terms.slice(0, 20)) { const title = S(t && t.title, 80), tx = S(t && t.text, 2000); if (!title && !tx) continue; if (!V.noMarkup(title + tx)) { e.terms = 'Remove the tags or script from the terms.'; break; } d.terms.push({ title, text: tx }); }
   }
+  for (const [k, label] of [['benefits', 'benefits'], ['documents', 'documents']]) {
+    d[k] = [];
+    if (Array.isArray(b[k])) {
+      if (b[k].length > 15) e[k] = 'Use at most 15 ' + label + '.';
+      for (const x of b[k].slice(0, 15)) { const t = S(x, 200); if (!t) continue; if (!V.noMarkup(t)) { e[k] = 'Remove the tags or script from the ' + label + '.'; break; } d[k].push(t); }
+    }
+  }
   return Object.keys(e).length ? { errors: e } : { data: d };
 }
 
@@ -75,8 +92,8 @@ async function defaults() {
   const s = {}; (await q("SELECT key, value FROM settings WHERE key LIKE 'offer_%'")).rows.forEach((r) => { s[r.key.slice(6)] = r.value; });
   const today = new Date().toISOString().slice(0, 10), add = (n) => { const x = new Date(today + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   return { settings: { company: s.company || 'I3 Mitrakosh Infotech Private Limited', address: s.address || '2nd Floor, Sample Tower, Pune 411001, Maharashtra', signatory: s.signatory || 'Meera Kulkarni', signatory_title: s.signatory_title || 'Head of Human Resources', valid_days: Number(s.valid_days) || 7 },
-    terms: DEFAULT_TERMS, today, templates: TEMPLATES,
-    blank: { offer_date: today, valid_until: add(Number(s.valid_days) || 7), joining_date: add(30), probation_months: 6, notice_days: 60, employment_type: 'Full-time, permanent', working_hours: '9:30 am to 6:30 pm, Monday to Friday', intro: 'We are pleased to offer you the position described below, after our discussions with you. We were impressed by your skills and experience and look forward to you joining the team.', closing: 'Please confirm your acceptance by the date shown above. We look forward to welcoming you.' } };
+    terms: DEFAULT_TERMS, benefits: DEFAULT_BENEFITS, documents: DEFAULT_DOCUMENTS, today, templates: TEMPLATES,
+    blank: { benefits: DEFAULT_BENEFITS, documents: DEFAULT_DOCUMENTS, offer_date: today, valid_until: add(Number(s.valid_days) || 7), joining_date: add(30), probation_months: 6, notice_days: 60, employment_type: 'Full-time, permanent', working_hours: '9:30 am to 6:30 pm, Monday to Friday', intro: 'We are pleased to offer you the position described below, after our discussions with you. We were impressed by your skills and experience and look forward to you joining the team.', closing: 'Please confirm your acceptance by the date shown above. We look forward to welcoming you.' } };
 }
 const newToken = () => crypto.randomBytes(16).toString('hex');
 const SELECT = 'id, ref_no, status, template, version, candidate_name, candidate_email, position, valid_until, note, created_by, approved_by, approved_at, sent_at, sent_to, sent_version, responded_at, response_name, response_note, created_at, updated_at';

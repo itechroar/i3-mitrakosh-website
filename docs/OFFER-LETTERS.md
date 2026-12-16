@@ -19,7 +19,7 @@ Every save creates a new version (v1, v2, v3...) kept in the database with who s
 Accepted, declined and withdrawn offers are frozen. Use Duplicate to start a new draft from them.
 
 ## Templates
-Classic (serif, centred letterhead), Modern (green side panel with key terms), Formal (boxed header, bordered tables). Each prints to A4 with "Print or save as PDF". The salary annexure shows monthly and yearly amounts, total CTC and the amount in words (Indian system).
+Seven designs: Classic, Modern sidebar, Formal boxed, Executive navy, Elegant bordered, Corporate band and Tech gradient. Letters also carry Annexure B (benefits) and Annexure C (documents to bring), both editable, plus 14 standard clauses you can edit or remove. Each prints to A4 with "Print or save as PDF". The salary annexure shows monthly and yearly amounts, total CTC and the amount in words (Indian system).
 
 ## Email
 Email needs the SMTP lines in `.env`. Without SMTP, choose "Get a link" and share it yourself. The link holds a 32-character random token; anyone with it can read and answer the offer, so send it only to the candidate. Pages under `/offer/` are hidden from search engines.

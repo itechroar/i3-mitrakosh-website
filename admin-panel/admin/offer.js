@@ -21,7 +21,12 @@
     ['Probation', d.probation_months ? d.probation_months + ' months' : 'None'], ['Notice period', d.notice_days != null ? d.notice_days + ' days' : ''], ['Working hours', d.working_hours]]; }
   function header(d, t) {
     var h = el('div', 'of-head'), name = el('div', 'of-co', d.company), adr = el('div', 'of-addr', d.company_address);
-    if (t === 'formal') put(h, put(el('div', 'of-mark'), el('b', '', String(d.company || 'I3').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase())), put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer of Employment'));
+    var mono = put(el('div', 'of-mark'), el('b', '', String(d.company || 'I3').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase()));
+    if (t === 'executive') put(h, put(el('div', 'of-hd'), name, adr), mono);
+    else if (t === 'elegant') put(h, mono, name, adr, el('div', 'of-title', 'Letter of offer'));
+    else if (t === 'corporate') put(h, mono, put(el('div', 'of-hd'), name, adr), put(el('div', 'of-refbox'), el('small', '', 'Offer ref'), el('b', '', d._ref || '')));
+    else if (t === 'tech') put(h, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer letter'));
+    else if (t === 'formal') put(h, mono, put(el('div', 'of-hd'), name, adr), el('div', 'of-title', 'Offer of Employment'));
     else put(h, name, adr);
     return h;
   }
@@ -41,7 +46,7 @@
   }
   // offer: { ref_no, template, data, accepted? }
   function render(offer, o) {
-    o = o || {}; var d = offer.data || {}, t = offer.template || 'classic';
+    o = o || {}; var d = Object.assign({}, offer.data || {}), t = offer.template || 'classic'; d._ref = offer.ref_no || 'Draft';
     var sheet = el('div', 'of of-' + t); sheet.style.setProperty('--m', (o.scale || 3.78) + 'px');
     var p1 = el('section', 'of-page of-p1'), p2 = el('section', 'of-page of-p2');
     var meta = put(el('div', 'of-meta'), el('span', '', 'Ref: ' + (offer.ref_no || 'Draft')), el('span', '', dmy(d.offer_date)));
@@ -60,6 +65,8 @@
     var inner = t === 'modern' ? el('div', 'of-main2') : el('div', 'of-body');
     put(inner, el('h3', 'of-h3', 'Annexure A: Compensation'), comp(d));
     if ((d.terms || []).length) { put(inner, el('h3', 'of-h3', 'Terms and conditions')); var ol = el('ol', 'of-terms'); d.terms.forEach(function (x) { var li = el('li'); put(li, x.title ? el('b', '', x.title + '. ') : null, document.createTextNode(x.text || '')); ol.appendChild(li); }); inner.appendChild(ol); }
+    if ((d.benefits || []).length) { put(inner, el('h3', 'of-h3', 'Annexure B: Benefits')); var ul = el('ul', 'of-list'); d.benefits.forEach(function (x) { ul.appendChild(el('li', '', x)); }); inner.appendChild(ul); }
+    if ((d.documents || []).length) { put(inner, el('h3', 'of-h3', 'Annexure C: Documents to bring on the joining date')); var ul2 = el('ul', 'of-list'); d.documents.forEach(function (x) { ul2.appendChild(el('li', '', x)); }); inner.appendChild(ul2); }
     inner.appendChild(accept(d, o));
     if (t !== 'modern') p2.appendChild(el('div', 'of-run', d.company + ' · ' + (offer.ref_no || 'Draft') + ' · ' + d.candidate_name));
     p2.appendChild(inner);

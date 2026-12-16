@@ -113,6 +113,9 @@
       E.components = cerr; paintComps();
 
       // terms
+      var lists = {};
+      function lines(k, label, hint) { var t = h('textarea', { rows: 6, maxlength: 3000, 'aria-label': label }); t.value = (D[k] || []).join('\n'); t.disabled = readOnly; t.addEventListener('input', refresh); lists[k] = t; E[k] = h('small', { 'class': 'ferr' }); return h('label', { 'class': 'f wide' }, label, h('small', { 'class': 'sub' }, hint), t, E[k]); }
+      left.appendChild(h('div', { 'class': 'card' }, h('h2', null, 'Benefits and joining documents'), lines('benefits', 'Benefits (Annexure B)', 'One benefit per line. Leave empty to leave the annexure out.'), lines('documents', 'Documents to bring (Annexure C)', 'One item per line.')));
       var tbox = h('div', null);
       function paintTerms() {
         clear(tbox);
@@ -133,8 +136,9 @@
 
       // preview
       var prev = h('div', { 'class': 'ofprev' }), timer = null;
+      function lines2(k) { return lists[k].value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
       function read() {
-        var d = { components: comps.map(function (x) { return { name: x.name, annual: Number(x.annual) || 0 }; }).filter(function (x) { return x.name || x.annual; }), terms: terms.filter(function (x) { return x.title || x.text; }) };
+        var d = { benefits: lines2('benefits'), documents: lines2('documents'), components: comps.map(function (x) { return { name: x.name, annual: Number(x.annual) || 0 }; }).filter(function (x) { return x.name || x.annual; }), terms: terms.filter(function (x) { return x.title || x.text; }) };
         Object.keys(F).forEach(function (k) { d[k] = F[k].value; });
         ['ctc', 'probation_months', 'notice_days'].forEach(function (k) { d[k] = F[k].value === '' ? '' : Number(F[k].value); });
         return d;

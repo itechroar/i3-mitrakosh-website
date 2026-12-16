@@ -611,7 +611,7 @@ console.log('Privacy requests');
     offer_date: '2026-03-02', joining_date: '2026-04-01', valid_until: '2099-12-31', probation_months: 6, notice_days: 60, employment_type: 'Full-time, permanent', working_hours: '9:30 to 6:30',
     company: 'I3 Test Co', company_address: 'Pune', signatory_name: 'A. Rao', signatory_title: 'HR Head', intro: 'We are pleased to offer you a role.', closing: 'Welcome.', ctc: 1200000,
     components: [{ name: 'Basic salary', annual: 600000 }, { name: 'Special allowance', annual: 600000 }], terms: [{ title: 'Place of work', text: 'Pune.' }] };
-  r = await call('GET', '/api/admin/offers', null, 'a'); ok('offers list with defaults and templates', r.status === 200 && r.json.templates.length === 3 && r.json.terms.length >= 5 && r.json.blank.valid_until);
+  r = await call('GET', '/api/admin/offers', null, 'a'); ok('offers list with defaults and templates', r.status === 200 && r.json.templates.length === 7 && r.json.terms.length >= 5 && r.json.blank.valid_until);
   r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, candidate_email: 'nope' } }, 'a'); ok('bad email refused with field error', r.status === 422 && r.json.errors.candidate_email);
   r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, ctc: 1300000 } }, 'a'); ok('components must add up to the CTC', r.status === 422 && r.json.errors.components);
   r = await call('POST', '/api/admin/offers', { template: 'classic', data: { ...OF, joining_date: '2026-01-01' } }, 'a'); ok('joining before offer date refused', r.status === 422 && r.json.errors.joining_date);
