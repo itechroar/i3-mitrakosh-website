@@ -24,10 +24,10 @@
         if (!f.length) return body.appendChild(h('p', { 'class': 'sub' }, 'No roles match. Change the search, or add a role.'));
         families.forEach(function (g) {
           var gs = f.filter(function (r) { return r.family === g; }); if (!gs.length) return;
-          body.appendChild(h('h3', null, g));
-          body.appendChild(h('div', { 'class': 'tblw' }, h('table', { 'class': 'tbl' }, h('thead', null, h('tr', null, ['Role', 'Needs', 'Employees', ''].map(function (x) { return h('th', null, x); }))), h('tbody', null, gs.map(function (r) {
+          body.appendChild(h('div', { 'class': 'rl-grp' }, h('h3', null, g), h('span', null, gs.length + (gs.length === 1 ? ' role' : ' roles'))));
+          body.appendChild(h('div', { 'class': 'tblw' }, h('table', { 'class': 'tbl rl-tbl' }, h('colgroup', null, ['c-role', 'c-need', 'c-use', 'c-act'].map(function (x) { return h('col', { 'class': x }); })), h('thead', null, h('tr', null, ['Role', 'Needs', 'In use', ''].map(function (x) { return h('th', null, x); }))), h('tbody', null, gs.map(function (r) {
             return h('tr', null, h('td', null, h('b', null, r.name), r.active ? null : h('span', { 'class': 'pill bad' }, 'Inactive'), h('div', { 'class': 'sub' }, r.summary)),
-              h('td', null, (r.min_years ? r.min_years + '+ yrs' : 'Fresher ok'), h('div', { 'class': 'sub' }, r.qualification)),
+              h('td', null, (r.min_years ? r.min_years + '+ years' : 'Freshers welcome'), h('div', { 'class': 'sub' }, r.qualification)),
               h('td', null, String(r.used)),
               h('td', { 'class': 'r' }, h('button', { type: 'button', 'class': 'sec sm', onclick: function () { edit(r); } }, canEdit ? 'Edit' : 'View')));
           })))));
