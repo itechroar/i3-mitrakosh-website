@@ -61,7 +61,7 @@
     var root = document.getElementById('site') || document.body, hs = root.querySelectorAll('main h3'), n = 0;
     for (var i = 0; i < hs.length; i++) {
       var h = hs[i], t = (h.textContent || '').trim();
-      if (!t || h.querySelector('svg') || /what happens next|before we start/i.test(t) || h.closest('footer')) continue;
+      if (!t || h.querySelector('svg') || /what happens next|before we start/i.test(t) || h.closest('footer') || h.closest('.hx-tile,.hx-steps,.hx-why,.hx-case,.hx-post,.hx-ptext')) continue;
       var s = document.createElement('span'); s.className = 'i3ico'; s.innerHTML = svg(pick(t, n++)); h.insertBefore(s, h.firstChild);
     }
     var cs = root.querySelectorAll('footer a[href^="mailto:"],footer a[href^="tel:"]');

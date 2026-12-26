@@ -4,7 +4,8 @@
    - Nothing optional loads before the visitor agrees.
    - Add a tracker later as: <script type="text/plain" data-consent="analytics" src="..."></script>
    - Gate an embed with: <div data-embed-src="https://..." data-embed-title="Map" data-embed-label="Google Maps"></div>
-   Choices are kept in localStorage under cc_consent (necessary, disclosed in the cookie policy). */
+   Choices are kept in localStorage under cc_consent (necessary, disclosed in the cookie policy).
+   The banner is shown once per visitor (cc_consent_seen). Until they choose, only essential storage is used; the footer "Cookie settings" link reopens the choices. */
 (function () {
   'use strict';
   var S = document.currentScript || document.querySelector('script[src$="compliance.js"]');
@@ -13,6 +14,8 @@
   var LABEL = { embeds: ['Embedded maps and videos', 'Content from other companies, such as Google Maps. They receive your IP address and may set their own cookies.'], analytics: ['Analytics', 'Counts visits so we can improve the site. Off unless you allow it.'], marketing: ['Marketing', 'Used to measure or show advertising. Off unless you allow it.'] };
   var st = null, listeners = [];
   function read() { try { var j = JSON.parse(localStorage.getItem(C.key) || 'null'); if (j && j.v === C.v) return j; } catch (e) {} return null; }
+  function seen() { try { return localStorage.getItem(C.key + '_seen') === C.v; } catch (e) { return false; } }
+  function markSeen() { try { localStorage.setItem(C.key + '_seen', C.v); } catch (e) {} }
   function save(ch) { st = { v: C.v, ts: new Date().toISOString(), choices: ch }; try { localStorage.setItem(C.key, JSON.stringify(st)); } catch (e) {} activate(); listeners.forEach(function (f) { try { f(st.choices); } catch (e) {} }); }
   function allowed(c) { return !!(st && st.choices && st.choices[c]); }
   function el(tag, attrs, html) { var e = document.createElement(tag); for (var k in (attrs || {})) e.setAttribute(k, attrs[k]); if (html) e.innerHTML = html; return e; }
@@ -123,7 +126,7 @@
 
   function init() {
     st = read(); placeholders(); forms(); footerLink(); activate();
-    if (!st) showBanner();
+    if (!st && !seen()) { showBanner(); markSeen(); }
     new MutationObserver(function () { forms(); placeholders(); }).observe(document.body, { childList: true, subtree: true });
   }
   window.Consent = { allowed: allowed, open: openSettings, on: function (f) { listeners.push(f); }, version: C.v };

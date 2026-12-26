@@ -2,14 +2,14 @@
 (function () {
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; }
   function run() {
-    var bar = el('div', 'en-progress'); bar.setAttribute('aria-hidden', 'true'); document.body.appendChild(bar);
+    var own = document.getElementById('totop') || document.getElementById('progress'), bar = el('div', 'en-progress'); bar.setAttribute('aria-hidden', 'true'); if (!own) document.body.appendChild(bar);
     var up = el('button', 'en-top'); up.type = 'button'; up.setAttribute('aria-label', 'Back to top'); up.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-    up.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); document.body.appendChild(up);
+    up.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); if (!own) document.body.appendChild(up);
     var tick = false;
     function onScroll() { if (tick) return; tick = true; requestAnimationFrame(function () { tick = false; var h = document.documentElement, max = h.scrollHeight - h.clientHeight, y = window.scrollY || h.scrollTop; bar.style.width = (max > 0 ? Math.min(100, y / max * 100) : 0) + '%'; up.classList.toggle('on', y > 600); }); }
     window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
     var page = location.pathname.split('/').pop() || 'index.html', main = document.querySelector('#site main, main');
-    if (!main || !/^(index\.html|services\.html|products\.html)?$/.test(page) || document.querySelector('.en-faq')) return;
+    if (!main || !/^(index\.html|services\.html|products\.html)?$/.test(page) || document.querySelector('.en-faq, .hx-faq')) return;
     var Q = [
       ['How long does a typical project take?', 'Small websites and tools usually take 3 to 6 weeks. A custom system or mobile app takes 2 to 4 months. After the first call we send a plan with dates.'],
       ['Can you work with our existing software?', 'Yes. We connect new work to your current accounts, ERP or spreadsheets so you do not have to start over.'],
