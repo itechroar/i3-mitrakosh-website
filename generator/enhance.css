@@ -13,3 +13,11 @@
 .pg-hero .pg-art{position:absolute;right:max(24px,calc((100% - 1120px)/2 + 12px));top:50%;transform:translateY(-50%);width:min(440px,40vw);height:auto;pointer-events:none}
 @media(max-width:900px){.pg-hero .pg-art{display:none}}
 .pg-hero>div{position:relative}
+
+/* Illustrated tops on the home page cards */
+.hx-vis{margin:-26px -26px 14px;height:118px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #e5ebf1}
+.hx-vis svg{width:100%;height:100%;display:block}
+.hx-vis.big{margin:0;height:130px;border:0;border-radius:12px;background:rgba(255,255,255,.06);margin-top:18px}
+.hx-post .hx-vis{margin:-20px -22px 12px;height:104px;border-radius:14px 14px 0 0}
+.hx-tile.big .hx-mini{display:none!important}
+@media(max-width:600px){.hx-vis{height:100px}}
