@@ -352,3 +352,23 @@ CREATE TABLE IF NOT EXISTS offer_versions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (offer_id, version)
 );
+
+-- IT job roles used to word exit and employment letters
+CREATE TABLE IF NOT EXISTS it_roles (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  family TEXT NOT NULL DEFAULT '',
+  aliases TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
+  responsibilities TEXT[] NOT NULL DEFAULT '{}',
+  skills TEXT[] NOT NULL DEFAULT '{}',
+  qualification TEXT NOT NULL DEFAULT '',
+  min_years NUMERIC NOT NULL DEFAULT 0,
+  tools TEXT[] NOT NULL DEFAULT '{}',
+  handover TEXT[] NOT NULL DEFAULT '{}',
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS it_roles_name_uq ON it_roles (lower(name));
+ALTER TABLE exit_case ADD COLUMN IF NOT EXISTS role_id INT REFERENCES it_roles(id) ON DELETE SET NULL;

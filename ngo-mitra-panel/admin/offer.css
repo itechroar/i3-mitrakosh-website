@@ -124,3 +124,4 @@
 .ofimgs{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}.ofimg{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px}.ofimg img{height:34px;max-width:90px;object-fit:contain;background:#fff;border-radius:4px}
 .of-tech .of-head>.of-logo,.of-minimal .of-head>.of-logo,.of-legal .of-head>.of-logo{margin-bottom:calc(var(--m) * 4)}.of-legal .of-head>.of-logo{margin-left:auto;margin-right:auto}
 .of-swiss .of-head>.of-logo{margin-top:calc(var(--m) * 1)}.of-swiss .of-head{grid-template-columns:auto 1fr}
+.ofbar input[type=search],.ofbar select{flex:1 1 220px;min-width:0;width:auto}

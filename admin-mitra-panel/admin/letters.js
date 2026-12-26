@@ -35,6 +35,8 @@
   function val(v, w) { return v ? h('b', null, v) : blank(w); }
   function T() { var a = arguments, out = []; for (var i = 0; i < a.length; i++) out.push(a[i]); return out; }
   function P() { return h('p', null, Array.prototype.slice.call(arguments)); }
+  function bullets(arr) { return h('ul', { 'class': 'ld-ul' }, arr.map(function (x) { return h('li', null, x); })); }
+  function lc(a) { return a.length ? a.slice(0, -1).join(', ') + (a.length > 1 ? ' and ' : '') + a[a.length - 1] : ''; }
   function table(rows) { return h('table', { 'class': 'ld-kv' }, rows.filter(function (r) { return r[1]; }).map(function (r) { return h('tr', null, h('th', null, r[0]), h('td', null, r[1])); })); }
 
   /* ---------- catalogue: title, ref code, layout, and the details the issuing department fills in */
@@ -96,25 +98,34 @@
 
   /* ---------- bodies */
   function bodyOf(key, D, o, d) {
-    var L = D.letterhead, E = D.employee, nm = E.name, role = E.designation + (E.department ? ' (' + E.department + ')' : ''), pro = E.gender === 'Female' ? ['she', 'her'] : E.gender === 'Male' ? ['he', 'his'] : ['they', 'their'], date = o.date, b = [];
+    var R = D.role || null, L = D.letterhead, E = D.employee, nm = E.name, role = E.designation + (E.department ? ' (' + E.department + ')' : ''), pro = E.gender === 'Female' ? ['she', 'her'] : E.gender === 'Male' ? ['he', 'his'] : ['they', 'their'], date = o.date, b = [];
     var dt = function (x) { return dlong(x) || ''; };
     if (key === 'relieving-letter') {
       b.push(P('Dear ' + nm + ','));
       b.push(P('This is to confirm that you were employed with ' + L.company + ' as ', val(role, 120), ' from ', val(dt(E.joining_date), 90), '. You tendered your resignation on ', val(dt(E.resignation_date), 90), E.resignation_accepted_on ? ', which was accepted on ' + dt(E.resignation_accepted_on) : '', '.'));
       b.push(P('You are relieved from your duties at the close of business hours on ', val(dt(E.last_working_day), 90), '. You have completed the handover and returned the company property assigned to you, subject to the clearance records on file.'));
+      if (R && R.responsibilities.length) b.push(P('In your role as ' + R.name + ', you were responsible for ' + lc(R.responsibilities.slice(0, 3).map(function (x) { return x.charAt(0).toLowerCase() + x.slice(1); })) + '.'));
+      if (R && R.handover.length) { b.push(P('As required for this role, the following handover was completed before you were relieved:')); b.push(bullets(R.handover)); }
       b.push(P('Your full and final settlement will be processed as per company policy and paid to your registered bank account. All other terms of your employment, including confidentiality and non-solicitation, continue to apply after your exit.'));
       b.push(P('We thank you for your contribution and wish you every success in your future endeavours.'));
       b.push(P('Yours sincerely,'));
     } else if (key === 'experience-letter') {
       b.push(P('To whom it may concern,'));
       b.push(P('This is to certify that ' + nm + (E.father_name ? ', ' + (E.gender === 'Female' ? 'daughter' : 'son') + ' of ' + E.father_name + ',' : '') + ' (Employee code ' + (E.code || '______') + ') worked with ' + L.company + ' from ' + (dt(E.joining_date) || '______') + ' to ' + (dt(E.last_working_day) || '______') + (E.tenure ? ', a period of ' + E.tenure : '') + '. Last designation held: ' + (role || '______') + (E.location ? ', based at ' + E.location : '') + '.'));
-      b.push(P(E.skills ? 'During ' + pro[1] + ' tenure, ' + nm + ' worked on ' + E.skills + '.' : 'During ' + pro[1] + ' tenure, ' + nm + ' discharged ' + pro[1] + ' responsibilities diligently.'));
+      if (R) {
+        b.push(P('As ' + R.name + ', ' + nm + ' ' + R.summary.charAt(0).toLowerCase() + R.summary.slice(1).replace(/\.$/, '') + '. The main responsibilities of the role were:'));
+        b.push(bullets(R.responsibilities));
+        var sk = (E.skills ? E.skills.split(/[,;\n]/).map(function (x) { return x.trim(); }).filter(Boolean) : []).concat(R.skills).filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 8);
+        if (sk.length) b.push(P('Skills and technologies used in the role include ' + lc(sk) + (R.tools.length ? ', with tools such as ' + lc(R.tools) : '') + '.'));
+      }
+      else b.push(P(E.skills ? 'During ' + pro[1] + ' tenure, ' + nm + ' worked on ' + E.skills + '.' : 'During ' + pro[1] + ' tenure, ' + nm + ' discharged ' + pro[1] + ' responsibilities diligently.'));
       b.push(P('Conduct and performance were found satisfactory. ' + nm + ' was relieved from duties on ' + (dt(E.last_working_day) || '______') + ' at ' + pro[1] + ' own request.'));
       b.push(P('We wish ' + nm + ' all the best in ' + pro[1] + ' future career.'));
     } else if (key === 'offer-letter') {
       b.push(P('Dear ' + nm + ','));
       b.push(P('We are pleased to offer you the position of ', val(d.designation || E.designation, 120), ' at ' + L.company + (d.location || E.location ? ', based at ' + (d.location || E.location) : '') + '. You will report to ', val(d.reporting_to || E.manager, 100), '.'));
       b.push(table([['Annual CTC', money(d.ctc) || '____________'], ['Date of joining', dt(d.joining || E.joining_date) || '____________'], ['Probation', d.probation || '____________'], ['Offer valid until', dt(d.valid_until) || '____________']]));
+      if (R) { b.push(P('Your role of ' + R.name + ' includes the following responsibilities:')); b.push(bullets(R.responsibilities)); var rq = []; if (R.qualification) rq.push('qualification: ' + R.qualification); if (R.min_years) rq.push('at least ' + R.min_years + (R.min_years === 1 ? ' year' : ' years') + ' of relevant experience'); if (R.skills.length) rq.push('skills in ' + lc(R.skills)); if (rq.length) b.push(P('The role expects ' + rq.join('; ') + '.')); }
       b.push(P('This offer is subject to satisfactory background verification and submission of the documents listed in the joining kit. Your detailed terms will be given in the appointment letter.'));
       b.push(P('Please sign and return a copy of this letter by the validity date to confirm your acceptance. We look forward to working with you.'));
       b.push(P('Yours sincerely,'));
@@ -122,6 +133,7 @@
       b.push(P('Dear ' + nm + ','));
       b.push(P('Further to our offer, we are pleased to appoint you as ', val(d.designation || E.designation, 120), ' with effect from ', val(dt(d.effective || E.joining_date), 90), ' on the following terms.'));
       b.push(table([['Annual CTC', money(d.ctc) || '____________'], ['Probation', d.probation || '____________'], ['Notice period', d.notice || (E.notice_days ? E.notice_days + ' days' : '____________')], ['Working hours', d.hours || '____________'], ['Place of work', E.location || '____________']]));
+      if (R) { b.push(P('As ' + R.name + ', your duties will include:')); b.push(bullets(R.responsibilities)); }
       b.push(P('Your employment is governed by the company policies as amended from time to time, including those on confidentiality, conflict of interest and code of conduct. Please sign the duplicate copy as your acceptance.'));
       b.push(P('Yours sincerely,'));
     } else if (key === 'increment-letters') {

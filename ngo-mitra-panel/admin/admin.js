@@ -4,7 +4,7 @@
   var state = { user: null, csrf: '', newCount: 0 };
   // What the signed-in role may do. The server checks every request too; this only hides what would be refused.
   function can(p) { var ps = (state.user && state.user.perms) || []; return ps.indexOf('*') > -1 || ps.indexOf(p) > -1; }
-  var NAVP = { inbox: 'requests.view', pages: 'pages.view', seo: 'seo.view', company: 'company.view', media: 'media.view', design: 'design.edit', exit: 'exit.view', idcards: 'idcards.view', offers: 'offers.view', apps: 'apps.view', depts: 'depts.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', activity: 'activity.view' };
+  var NAVP = { inbox: 'requests.view', pages: 'pages.view', seo: 'seo.view', company: 'company.view', media: 'media.view', design: 'design.edit', exit: 'exit.view', idcards: 'idcards.view', offers: 'offers.view', itroles: 'exit.view', apps: 'apps.view', depts: 'depts.view', users: 'users.view', roles: 'roles.view', settings: 'settings.manage', activity: 'activity.view' };
   function allowed(route) { return !NAVP[route] || can(NAVP[route]) || (route === 'roles' && can('users.manage')); }
   function lock(el, why) {
     function dis() { el.querySelectorAll('input,textarea,select,button').forEach(function (b) { if (b.closest('.tabs') || b.closest('.plist') || b.hasAttribute('data-keep') || b.closest('.modal')) return; b.disabled = true; }); }
@@ -96,9 +96,9 @@
   }
 
   // ---------- shell
-  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', idcards: 'M3 6h18v12H3zM7 10h4v4H7zM14 10h4M14 14h3', offers: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
+  var ICO = { apps: 'M5 4h14v16H5zM9 9h6M9 13h6M9 17h3', depts: 'M3 21V9l9-6 9 6v12M9 21v-7h6v7M3 21h18', exit: 'M4 4h10l6 6v10H4zM14 4v6h6M8 15l2.5 2.5L16 12', idcards: 'M3 6h18v12H3zM7 10h4v4H7zM14 10h4M14 14h3', itroles: 'M4 5h16v14H4zM8 9h8M8 13h5M16 15l2 2', offers: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5', '': 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10', inbox: 'M4 4h16v12h-5l-1 3h-4l-1-3H4zM4 13h5', seo: 'M4 19l5-6 4 3 7-9M15 7h5v5', roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', pages: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', company: 'M4 21V5l8-2v18M12 9h8v12M7 9h2M7 13h2M7 17h2', media: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9.5h.01', design: 'M12 3a9 9 0 100 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.5-4-8-9-8z', users: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 7M22 21c0-3-2-5-4-5.5', settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-2-4-2 1-2-1V5h-4v2l-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1v2h4v-2l2-1 2 1 2-4-2-1z', activity: 'M3 12h4l3-8 4 16 3-8h4' };
   function icon(d, size) { var w = document.createElement('span'); w.style.display = 'inline-flex'; w.innerHTML = '<svg width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; return w.firstChild; }
-  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['idcards', 'ID cards', 1], ['offers', 'Offer letters', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['roles', 'Roles and access', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
+  var NAV = [['', 'Dashboard'], ['inbox', 'Requests'], ['#', 'Website'], ['pages', 'Pages'], ['seo', 'SEO check'], ['company', 'Company details'], ['media', 'Images'], ['design', 'Design', 1], ['#', 'People', 1], ['exit', 'Exit documents', 1], ['idcards', 'ID cards', 1], ['offers', 'Offer letters', 1], ['itroles', 'IT roles', 1], ['apps', 'Applications', 1], ['depts', 'Departments', 1], ['users', 'Users', 1], ['roles', 'Roles and access', 1], ['#', 'System', 1], ['settings', 'Settings', 1], ['activity', 'Activity', 1]];
   function shell(route, content) {
     var nav = h('nav', { 'aria-label': 'Admin' });
     NAV.forEach(function (n) {
@@ -843,6 +843,24 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     }
     // ----- overview
     function item(l, v) { return h('div', { 'class': 'xkv' }, h('span', null, l), h('b', null, v || '—')); }
+    function roleCard() {
+      var box = h('div', { 'class': 'card xrole' }), d0 = data;
+      function paint(list) {
+        clear(box);
+        var cur = data.role, sel = h('select', { 'aria-label': 'Role' }, [h('option', { value: '' }, cur && !cur.picked ? 'Matched from designation: ' + cur.name : 'Match from designation')].concat(list.filter(function (r) { return r.active; }).map(function (r) { var o = h('option', { value: r.id }, r.name + ' (' + r.family + ')'); if (cur && cur.picked && cur.id === r.id) o.selected = true; return o; })));
+        var save = h('button', { type: 'button', 'class': 'sec sm', onclick: function () { save.disabled = true; api('PUT', '/exit/e/' + eid + '/role', { role_id: sel.value }).then(function (r) { data = r; toast('Role saved'); paint(); }).catch(function (e) { save.disabled = false; fail(e); }); } }, 'Save role');
+        box.appendChild(h('div', { 'class': 'xhead2' }, h('h2', null, 'IT role'), h('a', { href: '#/itroles', 'class': 'btn sec sm' }, 'Edit roles')));
+        box.appendChild(h('p', { 'class': 'sub' }, 'Letters for this employee use the responsibilities, skills and handover list of the role.'));
+        box.appendChild(h('div', { 'class': 'row2' }, sel, save));
+        if (cur) {
+          box.appendChild(h('p', null, h('b', null, cur.name), ' · ', cur.family, cur.min_years ? ' · from ' + cur.min_years + (cur.min_years === 1 ? ' year' : ' years') : ''));
+          box.appendChild(h('p', { 'class': 'sub' }, cur.summary));
+          box.appendChild(h('details', null, h('summary', null, 'Responsibilities (' + cur.responsibilities.length + ') and handover (' + cur.handover.length + ')'), h('ul', null, cur.responsibilities.map(function (x) { return h('li', null, x); })), h('b', null, 'Handover'), h('ul', null, cur.handover.map(function (x) { return h('li', null, x); }))));
+        } else box.appendChild(h('p', { 'class': 'sub' }, 'No role matches the designation "' + (data.case.designation || '') + '". Pick one above so letters carry the role details.'));
+      }
+      api('GET', '/exit/roles').then(function (r) { paint(r.roles); }).catch(function () { box.appendChild(h('p', { 'class': 'sub' }, 'Roles could not be loaded.')); });
+      return box;
+    }
     function noticeCard() {
       var A = data.access || {}, N = A.notice, c = data.case, can_ = can('exit.manage');
       var fmtd = function (d) { return d ? new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—'; };
@@ -876,7 +894,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     function overview() {
       var d = data, c = d.case, v = d.registration.values, s = stats();
       if (d.registration.status === 'none') {
-        return h('div', null, portalCard(), h('div', { 'class': 'card xempty' }, h('div', { 'class': 'xe-ico' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', 30, '#14407a')),
+        return h('div', null, portalCard(), roleCard(), h('div', { 'class': 'card xempty' }, h('div', { 'class': 'xe-ico' }, xicon('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5', 30, '#14407a')),
           h('h2', { style: 'border:0;padding:0;margin:0 0 6px' }, 'Start with the exit registration'),
           h('p', { 'class': 'sub', style: 'max-width:520px;margin:0 auto 18px' }, 'Fill in the registration form once. Your last working day sets every document deadline, and your PAN, UAN and bank details are shown next to the documents that need them.'),
           h('a', { 'class': 'btn', href: '#/exit/' + eid + '/registration' }, 'Open registration form')));
@@ -889,7 +907,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
       var prog = h('div', { 'class': 'card xprog' }, ring(s.pct, 'overall'), h('div', { 'class': 'xstats' },
         h('div', null, h('b', null, s.reg ? 'Done' : 'Open'), h('span', null, 'registration')), h('div', null, h('b', null, s.clrDone + ' of ' + d.clearance.length), h('span', null, 'cleared')),
         h('div', null, h('b', null, s.docsDone + ' of ' + d.docs.length), h('span', null, 'documents verified')), h('div', { 'class': s.late.length ? 'warn' : '' }, h('b', null, s.late.length), h('span', null, 'overdue'))));
-      return h('div', null, banner(), portalCard(), noticeCard(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
+      return h('div', null, banner(), portalCard(), roleCard(), noticeCard(), receipt(), h('div', { 'class': 'xgrid2' }, record, prog), h('div', { 'class': 'xgrid2 b' }, attention(s), keyDates()));
     }
     function attention(s) {
       var d = data, rows = [];
@@ -1398,6 +1416,7 @@ var C39 = {"0":"101000111011101","1":"111010001010111","2":"101110001010111","3"
     else if (route === 'settings') view = settings();
     else if (route === 'design') view = design();
     else if (route === 'exit') view = /^\d+$/.test(parts[1] || '') ? exitDocs(parts[1], parts[2]) : exitList(parts[1]);
+    else if (route === 'itroles') view = I3RolesAdmin.view({ h: h, api: api, toast: toast, fail: fail, modal: modal, confirmBox: confirmBox, can: can, clear: clear });
     else if (route === 'offers') view = I3OfferAdmin.view({ h: h, api: api, toast: toast, fail: fail, modal: modal, confirmBox: confirmBox, can: can, clear: clear, mode: 'admin' });
     else if (route === 'idcards') view = I3IdAdmin.view({ h: h, api: api, toast: toast, fail: fail, modal: modal, confirmBox: confirmBox, can: can, clear: clear });
     else if (route === 'depts') view = depts();

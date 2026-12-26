@@ -545,7 +545,8 @@ async function exitState(eid) {
     invite: c.invite_token ? { token: c.invite_token, expires_at: c.invite_expires || null, expired: !!(c.invite_expires && new Date(c.invite_expires) < new Date()) } : null, used_at: c.invite_used_at || null };
   const access = EX.accessWindow(c, Number(((await q("SELECT value FROM settings WHERE key = 'portal_grace_days'")).rows[0] || {}).value) || 0);
   const nreq = (await q(NREQ + ' WHERE r.emp_id = $1 ORDER BY r.created_at DESC LIMIT 10', [eid])).rows;
-  return { id: eid, portal, access, notice_requests: nreq, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
+  const role = await require('./itroles').forEmployee(c);
+  return { id: eid, role, portal, access, notice_requests: nreq, case: kase, registration, form: EX.SECTIONS, tenure: ten, categories: EX.CATS, docs, clearance, file };
 }
 router.param('eid', (req, res, next, v) => {
   if (!/^\d{1,9}$/.test(v)) return bad(res, 'Unknown employee.', 404);
@@ -680,6 +681,14 @@ router.put('/exit/e/:eid/access', wrap(async (req, res) => {
 }));
 router.get('/exit/e/:eid', wrap(async (req, res) => res.json(await exitState(req.eid))));
 
+router.use('/exit/roles', require('./itroles').router);
+router.put('/exit/e/:eid/role', wrap(async (req, res) => {
+  const id = req.body && req.body.role_id; let rid = null;
+  if (id !== '' && id != null) { rid = parseInt(id, 10); if (!(rid > 0) || !(await q('SELECT 1 FROM it_roles WHERE id = $1 AND active', [rid])).rowCount) return bad(res, 'Choose a role from the list.'); }
+  const r = await q('UPDATE exit_case SET role_id = $1, updated_at = now() WHERE id = $2 RETURNING id', [rid, req.eid]);
+  if (!r.rowCount) return bad(res, 'Employee not found.', 404);
+  await audit(req, rid ? 'employee role set' : 'employee role cleared'); res.json(await exitState(req.eid));
+}));
 router.put('/exit/e/:eid/case', wrap(async (req, res) => {
   const b = req.body || {};
   await q(`INSERT INTO exit_case (id, employee_name, employee_id, designation, company, joining_date, resignation_date, last_working_day, notes, updated_at)

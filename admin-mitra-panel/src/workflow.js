@@ -151,7 +151,8 @@ async function letterData(emp, rq) {
   const jd = d(emp.joining_date) || v.joining_date || '', lwd = d(emp.last_working_day) || v.last_working_day || '';
   const t = EX.tenure(jd, lwd || null);
   const cl = {}; (await q('SELECT item_key, status, cleared_on FROM exit_clearance WHERE emp_id = $1', [emp.id])).rows.forEach((x) => { cl[x.item_key] = x; });
-  return { letterhead: await letterSettings(),
+  const roleRow = await require('./itroles').forEmployee(emp);
+  return { role: roleRow, letterhead: await letterSettings(),
     employee: { name: emp.employee_name, code: emp.employee_id, designation: emp.designation || v.designation || '', department: v.department || '', grade: v.grade || '', location: v.work_location || '', manager: v.reporting_manager || '', joining_date: jd, resignation_date: d(emp.resignation_date) || v.resignation_date || '', last_working_day: lwd, resignation_accepted_on: v.resignation_accepted_on || '', father_name: v.father_name || '', gender: v.gender || '', address: v.current_address || '', email: v.personal_email || '', tenure: t ? t.text : '', skills: v.primary_skills || '', pan: EX.mask(v.pan), uan: EX.mask(v.uan), notice_days: v.notice_period_days || '' },
     clearance: EX.CLEARANCE.map((c) => ({ owner: c.owner, title: c.title, status: (cl[c.key] || {}).status || 'pending', cleared_on: (cl[c.key] || {}).cleared_on ? String(cl[c.key].cleared_on).slice(0, 10) : '' })),
     numbers: { registration: emp.reg_no || '', id: emp.id_no || '' },

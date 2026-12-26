@@ -56,3 +56,4 @@ Employee ID cards (templates, photo and signature, approval, employee dashboard)
 
 Notice period and automatic dashboard lock after the last working day: see `docs/NOTICE-PERIOD.md`.
 Offer letters (templates, approval, email or link, versions): see `docs/OFFER-LETTERS.md`.
+IT roles (catalogue that shapes exit and employment letters): see `docs/IT-ROLES.md`.
