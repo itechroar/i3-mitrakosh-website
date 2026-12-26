@@ -15,3 +15,13 @@ Put files in `site/images/` (inside the admin panel folder) or upload them throu
 - Use photos you own or that allow commercial use (Unsplash and Pexels do). Keep a record of the credit if the licence asks for one.
 - Do not use photos of real people without their written permission.
 - Header photos are hidden on phones to keep pages fast.
+
+## Place many photos at once
+Put all your pictures in one folder and name each after its slot (`home-team.jpg`, `services.png`, `case-studies.webp`, `careers.jpg`, `office-1.jpg`, and so on; any common image format works). Then run, from the admin panel folder:
+
+```
+npm install
+npm run photos -- ./my-photos
+```
+
+The script resizes each picture to about 1600 pixels wide, keeps it under 300 KB, saves it as the right `photo-*.jpg` or `office-*.jpg` in `site/images/`, and lists any file it could not match.
