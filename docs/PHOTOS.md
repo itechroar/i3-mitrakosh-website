@@ -25,3 +25,14 @@ npm run photos -- ./my-photos
 ```
 
 The script resizes each picture to about 1600 pixels wide, keeps it under 300 KB, saves it as the right `photo-*.jpg` or `office-*.jpg` in `site/images/`, and lists any file it could not match.
+
+## Admin Mitra and NGO Mitra
+Same idea, with these files in the panel's `site/images/` folder (the photo replaces the page's illustration; a missing file keeps the illustration). `npm run photos -- ./folder` works for them too: name each file after its slot.
+
+| Admin Mitra | NGO Mitra | Where |
+|---|---|---|
+| `photo-home.jpg` | `photo-home.jpg` | Home page hero |
+| `photo-services.jpg` | `photo-solutions.jpg` | Services / Solutions header |
+| `photo-plans.jpg` | `photo-impact.jpg` | Plans / Impact header |
+| `photo-about.jpg` | `photo-about.jpg` | About header |
+| `photo-contact.jpg` | `photo-contact.jpg` | Contact header |

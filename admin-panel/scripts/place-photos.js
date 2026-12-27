@@ -6,13 +6,21 @@
 const fs = require('fs'), path = require('path'), sharp = require('sharp');
 const dir = process.argv[2];
 if (!dir || !fs.existsSync(dir)) { console.error('Usage: npm run photos -- <folder with your photos>'); process.exit(1); }
-const PAGES = ['services', 'products', 'industries', 'case-studies', 'insights', 'support', 'clients', 'careers', 'contact'];
-const SLOTS = ['home-team', ...PAGES, 'office-1', 'office-2', 'office-3'];
-const out = path.join(__dirname, '..', 'site', 'images');
+const siteDir = path.join(__dirname, '..', 'site');
+const out = path.join(siteDir, 'images');
+// The slots are whatever the site pages ask for: images/photo-<slot>.jpg and images/office-<n>.jpg
+const SLOTS = [...new Set(fs.readdirSync(siteDir).filter(f => f.endsWith('.html')).flatMap(f => {
+  const t = fs.readFileSync(path.join(siteDir, f), 'utf8');
+  return [...t.matchAll(/images\/(?:photo-([a-z0-9-]+)|(office-\d))\.jpg/g)].map(m => m[1] || m[2]);
+}))];
+fs.mkdirSync(out, { recursive: true });
 function slotFor(file) {
   const b = path.basename(file, path.extname(file)).toLowerCase().replace(/^photo[-_ ]/, '').replace(/[ _]+/g, '-');
   if (SLOTS.includes(b)) return b;
-  return SLOTS.find(s => b.includes(s)) || (b.includes('team') || b.includes('home') ? 'home-team' : b.includes('case') ? 'case-studies' : null);
+  const hit = SLOTS.filter(s => b.includes(s)).sort((x, y) => y.length - x.length)[0];
+  if (hit) return hit;
+  if (b.includes('home') || b.includes('team')) return SLOTS.find(s => s.startsWith('home')) || null;
+  return b.includes('case') ? 'case-studies' : null;
 }
 (async () => {
   let n = 0;
@@ -21,7 +29,7 @@ function slotFor(file) {
     const slot = slotFor(f);
     if (!slot) { console.log('skipped (no matching slot):', f); continue; }
     const name = slot.startsWith('office-') ? slot + '.jpg' : 'photo-' + slot + '.jpg';
-    let width = slot.startsWith('office-') || slot === 'home-team' ? 1600 : 1400, q = 80, buf;
+    let width = slot.startsWith('office-') || slot.startsWith('home') ? 1600 : 1400, q = 80, buf;
     for (;;) {
       buf = await sharp(path.join(dir, f)).rotate().resize({ width, withoutEnlargement: true }).jpeg({ quality: q, mozjpeg: true }).toBuffer();
       if (buf.length <= 300 * 1024 || q <= 50) break;
