@@ -27,3 +27,9 @@
 .pg-hero .pg-art:has(+ .pg-photo){display:none}
 @media(max-width:900px){.pg-hero .pg-photo{display:none}}
 .hx-photo{display:block;width:100%;height:auto;aspect-ratio:560/360;object-fit:cover;border-radius:16px;margin:0 0 22px;box-shadow:0 14px 34px -16px rgba(15,47,95,.4)}
+
+/* optional wide photo bands between text sections (removed automatically when the photo file is absent) */
+.photo-band{background:#fff;padding:0}
+.photo-band figure{max-width:1120px;margin:0 auto;padding:40px 24px}
+.photo-band img{display:block;width:100%;height:auto;aspect-ratio:35/12;object-fit:cover;border-radius:14px;box-shadow:0 10px 30px rgba(15,40,70,.14)}
+@media(max-width:700px){.photo-band figure{padding:24px 16px}.photo-band img{aspect-ratio:16/9;border-radius:10px}}

@@ -36,3 +36,23 @@ Same idea, with these files in the panel's `site/images/` folder (the photo repl
 | `photo-plans.jpg` | `photo-impact.jpg` | Plans / Impact header |
 | `photo-about.jpg` | `photo-about.jpg` | About header |
 | `photo-contact.jpg` | `photo-contact.jpg` | Contact header |
+
+## Wide photo bands (I3 site)
+Twelve wide pictures sit between text-only sections. Each is optional: if the file is missing, the whole band disappears and the page looks as before. Use a landscape picture, about 1400 x 480 px (the script resizes it). Name the file as shown, or use the `npm run photos` command with the name after `photo-band-`.
+
+| File | Page and position | Prompt idea |
+|---|---|---|
+| `photo-band-home-process.jpg` | Home, before "How a project runs" | Two developers and a client reviewing screens on a large monitor in a bright office |
+| `photo-band-home-tech.jpg` | Home, before "Technology we use" | Close view of a developer's desk, two monitors with code, notebook and coffee |
+| `photo-band-services-workshop.jpg` | Services, before "Project stages" | A team standing at a whiteboard with sticky notes planning an app |
+| `photo-band-services-team.jpg` | Services, before "Engagement models" | A small team meeting around a table with laptops, one person presenting |
+| `photo-band-products-demo.jpg` | Products, before "Getting started" | A staff member demonstrating business software on a tablet to a client |
+| `photo-band-industries-field.jpg` | Industries, before "Typical needs" | A shopkeeper, a teacher and an office worker using tablets in their workplaces |
+| `photo-band-cases-review.jpg` | Case studies, before the first case | Project team reviewing a results dashboard on a wall screen |
+| `photo-band-clients-meeting.jpg` | Clients, before "Our clients" | Handshake between a consultant and a client in a meeting room |
+| `photo-band-support-desk.jpg` | Support, before "Ways we help" | A support engineer with a headset at a desk helping a customer |
+| `photo-band-careers-interview.jpg` | Careers, before "Hiring process" | An interviewer and a candidate talking in a friendly office setting |
+| `photo-band-careers-learning.jpg` | Careers, before "Learn and grow" | Young developers learning together at a shared desk with a mentor |
+| `photo-band-contact-office.jpg` | Contact, before "Office location" | Reception area of a modern small software office, plants and glass door, no readable signs |
+
+For every prompt add: "realistic photo, natural light, Indian professionals, wide 3:1 framing, no text, no logos, no watermark".
