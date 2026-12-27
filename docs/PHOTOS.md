@@ -56,3 +56,5 @@ Twelve wide pictures sit between text-only sections. Each is optional: if the fi
 | `photo-band-contact-office.jpg` | Contact, before "Office location" | Reception area of a modern small software office, plants and glass door, no readable signs |
 
 For every prompt add: "realistic photo, natural light, Indian professionals, wide 3:1 framing, no text, no logos, no watermark".
+
+The 12 bands currently use crops of the photos already supplied (home team, offices, header photos). To use new pictures, drop files with the same names into `site/images/` or run `npm run photos`.
