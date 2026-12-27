@@ -8,3 +8,22 @@
 .en-faq summary::after{content:"+";position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:22px;color:var(--c-pri,#1f5a8a)}.en-faq details[open] summary::after{content:"\2212"}
 .en-faq summary:focus-visible{outline:3px solid #8fb7da;outline-offset:2px;border-radius:8px}.en-faq details p{margin:0 0 16px;color:#4a5a69;line-height:1.65}
 @media print{.en-progress,.en-top{display:none}}
+
+/* Header illustrations on inner pages */
+.pg-hero .pg-art{position:absolute;right:max(24px,calc((100% - 1120px)/2 + 12px));top:50%;transform:translateY(-50%);width:min(440px,40vw);height:auto;pointer-events:none}
+@media(max-width:900px){.pg-hero .pg-art{display:none}}
+.pg-hero>div{position:relative}
+
+/* Illustrated tops on the home page cards */
+.hx-vis{margin:-26px -26px 14px;height:118px;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #e5ebf1}
+.hx-vis svg{width:100%;height:100%;display:block}
+.hx-vis.big{margin:0;height:130px;border:0;border-radius:12px;background:rgba(255,255,255,.06);margin-top:18px}
+.hx-post .hx-vis{margin:-20px -22px 12px;height:104px;border-radius:14px 14px 0 0}
+.hx-tile.big .hx-mini{display:none!important}
+@media(max-width:600px){.hx-vis{height:100px}}
+
+/* Optional photos: shown when the file exists, otherwise the illustration stays */
+.pg-hero .pg-photo{position:absolute;right:max(24px,calc((100% - 1120px)/2 + 12px));top:50%;transform:translateY(-50%);width:min(440px,40vw);aspect-ratio:520/300;height:auto;object-fit:cover;border-radius:16px;box-shadow:0 18px 40px -14px rgba(6,24,46,.55);border:3px solid rgba(255,255,255,.85)}
+.pg-hero .pg-art:has(+ .pg-photo){display:none}
+@media(max-width:900px){.pg-hero .pg-photo{display:none}}
+.hx-photo{display:block;width:100%;height:auto;aspect-ratio:560/360;object-fit:cover;border-radius:16px;margin:0 0 22px;box-shadow:0 14px 34px -16px rgba(15,47,95,.4)}
